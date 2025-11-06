@@ -32,51 +32,55 @@
                 <!-- Filter (Form GET) -->
                 <div class="col-12 col-md-9">
                     <form id="filterForm" method="get" class="row g-2 align-items-center">
+                        <!-- Pencarian -->
                         <div class="col-12 col-md-4">
-                            <div class="input-group input-group-sm search-group">
-                                <span class="input-group-text">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-light">
                                     <i class="fa-solid fa-magnifying-glass"></i>
                                 </span>
                                 <input
-                                    id="searchGuru"
                                     type="text"
                                     name="q"
                                     value="<?= esc($q ?? '') ?>"
                                     class="form-control"
                                     placeholder="Cari nama atau NIP..."
-                                    aria-label="Pencarian nama atau NIP"
+                                    aria-label="Cari guru..."
                                     autocomplete="off">
                             </div>
                         </div>
 
+                        <!-- Filter Gender -->
                         <div class="col-6 col-md-3">
-                            <?php $g = $gender ?? ''; ?>
-                            <select id="filterGender" name="gender" class="form-select form-select-sm" aria-label="Filter gender">
-                                <option value="" <?= $g === '' ? 'selected' : '' ?>>Semua Gender</option>
-                                <option value="L" <?= $g === 'L' ? 'selected' : '' ?>>Laki-laki</option>
-                                <option value="P" <?= $g === 'P' ? 'selected' : '' ?>>Perempuan</option>
+                            <select name="gender" class="form-select form-select-sm">
+                                <option value="" <?= ($gender ?? '') === '' ? 'selected' : '' ?>>Semua Gender</option>
+                                <option value="L" <?= ($gender ?? '') === 'L' ? 'selected' : '' ?>>Laki-laki</option>
+                                <option value="P" <?= ($gender ?? '') === 'P' ? 'selected' : '' ?>>Perempuan</option>
                             </select>
                         </div>
 
+                        <!-- Filter Tahun Ajaran (berdasarkan tahun_ngajar dari tb_guru_tahun) -->
+                        <!-- Filter Tahun Masuk -->
                         <div class="col-6 col-md-3">
-                            <select id="filterTA" name="tahunajaran" class="form-select form-select-sm" aria-label="Filter Tahun Ajaran">
-                                <option value="">Semua Tahun Ajaran</option>
+                            <select name="tahunmasuk" class="form-select form-select-sm">
+                                <option value="">Semua Tahun Masuk</option>
                                 <?php foreach ($listTA as $ta): ?>
-                                    <option value="<?= esc($ta['id_tahun_ajaran']) ?>"
-                                        <?= ($tahunajaran ?? '') == $ta['id_tahun_ajaran'] ? 'selected' : '' ?>>
-                                        <?= esc($ta['tahun']) ?> - Semester <?= esc(ucfirst($ta['semester'])) ?>
-                                        <?= $ta['is_active'] ? ' (Aktif)' : '' ?>
+                                    <option value="<?= esc($ta['tahun_masuk']) ?>"
+                                        <?= ($tahunmasuk ?? '') == $ta['tahun_masuk'] ? 'selected' : '' ?>>
+                                        <?= esc($ta['tahun_masuk']) ?>
                                     </option>
-                                <?php endforeach ?>
+                                <?php endforeach; ?>
                             </select>
                         </div>
 
+
+                        <!-- Tombol Filter -->
                         <div class="col-md-2">
                             <button type="submit" class="btn btn-sm btn-primary w-100">
                                 <i class="fa-solid fa-filter me-1"></i> Tampilkan
                             </button>
                         </div>
                     </form>
+
                 </div>
             </div>
 
@@ -167,17 +171,26 @@
                                     <td><span class="<?= esc($badgeStatus) ?>"><?= esc($statusText) ?></span></td>
 
                                     <!-- Tanggal: gunakan alias gabungan; tidak perlu reformat lagi -->
-                                    <td<?= $audTipMas ?>><?= esc(format_ddmmyyyy_ke_tanggal_indo($tMasuk)) ?></td>
-                                        <td<?= $audTipKel ?>><?= esc(format_ddmmyyyy_ke_tanggal_indo($tKeluar)) ?></td>
+                                    <td>
+                                        <?= !empty($g['tanggal_masuk'])
+                                            ? format_ddmmyyyy_ke_tanggal_indo(date('d/m/Y', strtotime($g['tanggal_masuk'])))
+                                            : '—' ?>
+                                    </td>
+                                    <td>
+                                        <?= !empty($g['tanggal_keluar'])
+                                            ? format_ddmmyyyy_ke_tanggal_indo(date('d/m/Y', strtotime($g['tanggal_keluar'])))
+                                            : '—' ?>
+                                    </td>
 
-                                            <td>
-                                                <a href="#"
-                                                    class="btn btn-outline-danger btn-sm"
-                                                    onclick="confirmDeleteLapGuru('<?= esc($id, 'js') ?>')"
-                                                    title="Hapus">
-                                                    <i class="fa-solid fa-trash"></i>
-                                                </a>
-                                            </td>
+
+                                    <td>
+                                        <a href="#"
+                                            class="btn btn-outline-danger btn-sm"
+                                            onclick="confirmDeleteLapGuru('<?= esc($id, 'js') ?>')"
+                                            title="Hapus">
+                                            <i class="fa-solid fa-trash"></i>
+                                        </a>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

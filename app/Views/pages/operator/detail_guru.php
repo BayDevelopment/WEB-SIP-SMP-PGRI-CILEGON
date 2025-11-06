@@ -447,34 +447,16 @@
                                     <div class="col-12 col-md-6">
                                         <label class="form-label d-flex justify-content-between align-items-center">
                                             <span>Mata Pelajaran</span>
-                                            <button type="button" id="btnAddMapel" class="btn btn-sm btn-outline-primary">
-                                                <i class="fa fa-plus"></i> Tambah Mapel
-                                            </button>
                                         </label>
 
                                         <?php
-                                        // Ambil nilai lama (old) => array; kalau tidak ada, pakai dari data edit (satu/lebih)
-                                        $preMapelIds = old('id_mapel'); // bisa null/string/array
-                                        if (!is_array($preMapelIds)) {
-                                            $preMapelIds = $preMapelIds !== null && $preMapelIds !== '' ? [$preMapelIds] : [];
-                                        }
-                                        // fallback dari $gmEdit (jika ada struktur list mapel)
-                                        if (empty($preMapelIds)) {
-                                            // jika view kamu hanya punya satu id sebelumnya:
-                                            if (!empty($gmEdit['id_mapel'])) {
-                                                $preMapelIds = [(string)$gmEdit['id_mapel']];
-                                            }
-                                            // kalau kamu punya array mapel lama ($gmEdit['mapel_ids']):
-                                            if (!empty($gmEdit['mapel_ids']) && is_array($gmEdit['mapel_ids'])) {
-                                                $preMapelIds = array_map('strval', $gmEdit['mapel_ids']);
-                                            }
-                                        }
-                                        if (empty($preMapelIds)) {
-                                            // wajib ada satu row kosong minimal
-                                            $preMapelIds = [''];
+                                        // Ambil nilai lama dari old() atau dari data edit
+                                        $selectedMapel = old('id_mapel');
+                                        if ($selectedMapel === null && !empty($gmEdit['id_mapel'])) {
+                                            $selectedMapel = (string)$gmEdit['id_mapel'];
                                         }
 
-                                        // helper render option
+                                        // Helper render option
                                         $renderMapelOption = function (array $optMapel, $selected = '') {
                                             foreach ($optMapel as $m) {
                                                 $mid = (string)($m['id_mapel'] ?? '');
@@ -487,28 +469,17 @@
                                         };
                                         ?>
 
-                                        <div id="mapelContainer" class="d-flex flex-column gap-2">
-                                            <?php foreach ($preMapelIds as $i => $preId): ?>
-                                                <div class="mapel-row d-flex gap-2">
-                                                    <select class="form-select<?= $hasErr('id_mapel') ? ' is-invalid' : '' ?>"
-                                                        name="id_mapel[]" required aria-label="Pilih Mapel">
-                                                        <option value="" disabled <?= $preId === '' ? 'selected' : '' ?>>— Pilih Mapel —</option>
-                                                        <?php if (!empty($optMapel)) $renderMapelOption($optMapel, $preId); ?>
-                                                    </select>
-                                                    <button type="button"
-                                                        class="btn btn-outline-danger btnRemoveMapel <?= $i === 0 ? 'd-none' : '' ?>"
-                                                        aria-label="Hapus baris mapel">
-                                                        <i class="fa fa-trash"></i>
-                                                    </button>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        </div>
+                                        <select class="form-select<?= $hasErr('id_mapel') ? ' is-invalid' : '' ?>"
+                                            name="id_mapel" required aria-label="Pilih Mapel">
+                                            <option value="" disabled <?= $selectedMapel === null || $selectedMapel === '' ? 'selected' : '' ?>>— Pilih Mapel —</option>
+                                            <?php if (!empty($optMapel)) $renderMapelOption($optMapel, $selectedMapel); ?>
+                                        </select>
 
                                         <?php if ($hasErr('id_mapel')): ?>
                                             <div class="invalid-feedback d-block"><?= esc($getErr('id_mapel')) ?></div>
                                         <?php endif; ?>
-                                        <div class="form-text">Anda dapat menambahkan lebih dari satu mata pelajaran.</div>
                                     </div>
+
 
                                     <!-- TEMPLATE (disembunyikan) -->
                                     <template id="mapelRowTpl">

@@ -12,7 +12,7 @@ class GuruTahunanModel extends Model
     protected $returnType       = 'array';
     protected $useSoftDeletes   = false;
     protected $protectFields    = true;
-    protected $allowedFields    = ['guru_id',    'tahun_ajaran_id',    'status',    'tanggal_masuk',    'tanggal_keluar'];
+    protected $allowedFields    = ['guru_id',    'tahun_ngajar',    'status',    'tanggal_masuk',    'tanggal_keluar'];
 
     // Dates
     protected $useTimestamps = true;

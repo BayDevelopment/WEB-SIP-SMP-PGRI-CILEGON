@@ -231,7 +231,7 @@
                     <div class="col-md-6">
                         <label for="jabatan" class="form-label">Jabatan</label>
                         <?php $jabatanOld = old('jabatan', '');
-                        $opsiJabatan = ['Kepala Sekolah', 'Wakil Kepala', 'Guru', 'Wali Kelas', 'Operator', 'Staff']; ?>
+                        $opsiJabatan = ['Kepala Sekolah', 'Guru Mapel', 'Wali Kelas']; ?>
                         <select class="form-select<?= $hasErr('jabatan') ? ' is-invalid' : '' ?>"
                             name="jabatan" id="jabatan" aria-describedby="jabatanFeedback">
                             <option value="" <?= $jabatanOld === '' ? 'selected' : '' ?>>— Pilih Jabatan —</option>

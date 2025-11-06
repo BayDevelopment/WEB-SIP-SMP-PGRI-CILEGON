@@ -13,7 +13,7 @@ class AddJabatanToTbGuru extends Migration
         $this->forge->addColumn($this->table, [
             'jabatan' => [
                 'type'       => 'ENUM',
-                'constraint' => ['Kepala Sekolah', 'Wakil Kepala', 'Guru', 'Wali Kelas', 'Operator', 'Staff'],
+                'constraint' => ['Kepala Sekolah', 'Guru Mapel', 'Wali Kelas'],
                 'null'       => true,
                 'after'      => 'status_active' // opsional: posisi kolom
             ],

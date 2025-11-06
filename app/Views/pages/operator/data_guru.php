@@ -40,26 +40,38 @@
                 <!-- Filter (Form GET) -->
                 <div class="col-12 col-md-6">
                     <form id="filterForm" method="get" class="row g-2 align-items-center">
-                        <div class="col-12 col-md-8">
+                        <!-- Pencarian nama/NIP -->
+                        <div class="col-12 col-md-6">
                             <div class="input-group input-group-sm search-group">
                                 <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
-                                <input id="searchSiswa" type="text" name="q"
-                                    value="<?= esc($q ?? '') ?>"
-                                    class="form-control"
-                                    placeholder="Cari nama atau NIP..."
-                                    aria-label="Pencarian nama atau NIP" autocomplete="off">
+                                <input type="text" name="q" value="<?= esc($q ?? '') ?>" class="form-control" placeholder="Cari nama atau NIP..." autocomplete="off">
                             </div>
                         </div>
 
-                        <div class="col-6 col-md-4">
+                        <!-- Filter Gender -->
+                        <div class="col-6 col-md-3">
                             <?php $g = $gender ?? ''; ?>
-                            <select id="filterGender" name="gender" class="form-select form-select-sm" aria-label="Filter gender">
+                            <select name="gender" class="form-select form-select-sm">
                                 <option value="" <?= $g === ''  ? 'selected' : '' ?>>Semua Gender</option>
                                 <option value="L" <?= $g === 'L' ? 'selected' : '' ?>>Laki-laki</option>
                                 <option value="P" <?= $g === 'P' ? 'selected' : '' ?>>Perempuan</option>
                             </select>
                         </div>
+
+                        <!-- Filter Tahun Ajaran -->
+                        <div class="col-6 col-md-3">
+                            <?php $selectedTA = $tahun_ngajar ?? ''; ?>
+                            <select name="tahun_ngajar" class="form-select form-select-sm">
+                                <option value="">Semua Tahun Ajaran</option>
+                                <?php foreach ($listTahun as $tahun): ?>
+                                    <option value="<?= esc($tahun) ?>" <?= $selectedTA === $tahun ? 'selected' : '' ?>>
+                                        <?= esc($tahun) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
                     </form>
+
                 </div>
 
                 <!-- Lihat Penugasan (global) -->
@@ -112,22 +124,16 @@
                     <table id="tableDataGuru" class="table table-modern align-middle">
                         <thead>
                             <tr>
-                                <th class="w-40px">No</th>
+                                <th>#</th>
                                 <th>Foto</th>
                                 <th>NIP</th>
                                 <th>Nama Lengkap</th>
-                                <th>Jenis Kelamin</th>
+                                <th>JK</th>
                                 <th class="text-end">Aksi</th>
                             </tr>
                         </thead>
-
-                        <tbody id="tableGuru">
-                            <?php
-                            $no         = 1;                           // counter
-                            $uploadsRel = 'assets/img/uploads/';       // relatif dari public/
-                            $defaultRel = 'assets/img/user.png';       // fallback foto
-                            ?>
-
+                        <tbody>
+                            <?php $no = 1; ?>
                             <?php foreach ($d_guru as $g): ?>
                                 <?php
                                 // Data per baris
@@ -138,31 +144,29 @@
                                 // Jenis kelamin → badge
                                 $jkRaw  = strtoupper((string)($g['jenis_kelamin'] ?? '')); // L/P/-
                                 $tagJK  = ($jkRaw === 'L') ? 'Laki-laki' : (($jkRaw === 'P') ? 'Perempuan' : '—');
-                                $badgeClass = ($jkRaw === 'L') ? 'badge-male' : (($jkRaw === 'P') ? 'badge-female' : 'badge-unknown');
+                                $badgeClass = ($jkRaw === 'L')
+                                    ? 'badge-male'
+                                    : (($jkRaw === 'P') ? 'badge-female' : 'badge-unknown');
 
-                                // Flag penugasan/mapel (dari controller: SELECT EXISTS(...) AS sudah)
-                                $sudahMapel = !empty($g['has_mapel']); // ← dari controller
-                                $hasLaporanTa = isset($g['has_laporan_ta']) ? (bool)$g['has_laporan_ta'] : false;
+                                // Flag dari controller
+                                $sudahMapel   = !empty($g['has_mapel']);       // true jika sudah punya mapel (lihat logika controller)
+                                $hasLaporanTa = !empty($g['has_laporan_ta']);  // true jika sudah ada entri tb_guru_tahun
 
-                                // Flag laporan tahunan sudah ada (pakai salah satu: has_laporan_ta atau sudah)
-                                $hasLaporanTa = isset($g['has_laporan_ta'])
-                                    ? (bool)$g['has_laporan_ta']
-                                    : ((int)($g['sudah'] ?? 0) === 1);
-
-                                // Foto (URL absolut / file lokal / default)
-                                $foto = trim((string)($g['foto'] ?? ''));
-                                if ($foto !== '' && preg_match('~^https?://~i', $foto)) {
-                                    $img = $foto;
-                                } elseif ($foto !== '' && preg_match('/^[a-zA-Z0-9._-]+$/', $foto) && is_file(FCPATH . $uploadsRel . $foto)) {
-                                    $img = base_url($uploadsRel . $foto);
-                                } else {
-                                    $img = base_url($defaultRel);
-                                }
+                                // Blokir jabatan tertentu untuk Tambah Mapel (mis: Kepala Sekolah)
+                                $blokJabatan = in_array(
+                                    mb_strtolower(trim((string)($g['jabatan'] ?? '')), 'UTF-8'),
+                                    ['kepala sekolah'],
+                                    true
+                                );
                                 ?>
                                 <tr data-name="<?= esc(mb_strtolower($nama, 'UTF-8')) ?>" data-nip="<?= esc($nip) ?>">
                                     <td class="text-muted"><?= $no++ ?>.</td>
                                     <td>
-                                        <img src="<?= esc($img) ?>" alt="Foto <?= esc($nama) ?>" class="avatar-40 rounded-circle border">
+                                        <img src="<?= (isset($g['foto']) && $g['foto'])
+                                                        ? base_url('assets/img/uploads/' . esc($g['foto']))
+                                                        : base_url('assets/img/user.png') ?>"
+                                            alt="Foto <?= esc($nama) ?>"
+                                            class="avatar-40 rounded-circle border">
                                     </td>
                                     <td><span class="font-monospace"><?= esc($nip) ?></span></td>
                                     <td class="fw-semibold"><?= esc($nama) ?></td>
@@ -171,33 +175,22 @@
                                     <td class="text-end">
                                         <div class="btn-group btn-group-sm" role="group">
                                             <!-- Tambah Guru Mapel -->
-                                            <!-- Tambah Guru Mapel -->
-                                            <?php
-                                            // blokir jabatan dulu (tanpa mengubah $sudahMapel yang sudah ada)
-                                            $blokJabatan = in_array(
-                                                mb_strtolower(trim((string)($g['jabatan'] ?? '')), 'UTF-8'),
-                                                ['kepala sekolah', 'wakil kepala', 'operator', 'staff'],
-                                                true
-                                            );
-                                            ?>
-
                                             <?php if ($blokJabatan): ?>
-                                                <!-- DIBLOKIR karena jabatan -->
                                                 <button type="button"
                                                     class="btn btn-outline-secondary"
                                                     title="Jabatan ini tidak diperbolehkan menambahkan mapel"
                                                     disabled aria-disabled="true">
                                                     <i class="fa-solid fa-ban me-1"></i> Tambah Mapel
                                                 </button>
-
                                             <?php else: ?>
-                                                <!-- TIDAK diblokir: lanjut pakai logika lama $sudahMapel (TETAP dipertahankan) -->
                                                 <?php if (!$sudahMapel): ?>
+                                                    <!-- BELUM punya mapel: tombol aktif -->
                                                     <a href="<?= base_url('operator/guru-mapel/tambah/' . rawurlencode($nip)) ?>"
                                                         class="btn btn-outline-warning" title="Tambah Guru Mapel">
                                                         <i class="fa-solid fa-plus"></i>
                                                     </a>
                                                 <?php else: ?>
+                                                    <!-- SUDAH punya mapel: tombol plus disabled -->
                                                     <button type="button"
                                                         class="btn btn-outline-success"
                                                         title="Guru sudah memiliki penugasan"
@@ -206,8 +199,6 @@
                                                     </button>
                                                 <?php endif; ?>
                                             <?php endif; ?>
-
-
 
                                             <!-- Detail -->
                                             <a href="<?= base_url('operator/detail-guru/' . rawurlencode($nip)) ?>"
@@ -221,7 +212,6 @@
                                                 <i class="fa-solid fa-pen-to-square"></i>
                                             </a>
 
-
                                             <!-- Hapus -->
                                             <a href="#"
                                                 class="btn btn-outline-danger"
@@ -233,6 +223,7 @@
                                             <!-- Tambah Laporan Guru: hanya MUNCUL jika guru SUDAH punya mapel -->
                                             <?php if ($sudahMapel): ?>
                                                 <?php if ($hasLaporanTa): ?>
+                                                    <!-- SUDAH ada laporan: tombol disabled -->
                                                     <a href="javascript:void(0)"
                                                         class="btn btn-success disabled"
                                                         aria-disabled="true"
@@ -241,6 +232,7 @@
                                                         <i class="fa-solid fa-file-import"></i>
                                                     </a>
                                                 <?php else: ?>
+                                                    <!-- BELUM ada laporan: tombol aktif -->
                                                     <a href="<?= base_url('operator/tambah-laporan/guru/' . rawurlencode($nip)) ?>"
                                                         class="btn btn-success"
                                                         title="Tambah Laporan Guru">
@@ -253,7 +245,6 @@
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
-
                     </table>
                 </div>
             <?php else: ?>
@@ -276,6 +267,7 @@
         const form = document.getElementById('filterForm');
         const inpQ = document.getElementById('searchSiswa');
         const selG = document.getElementById('filterGender');
+        const selTA = document.getElementById('filterTA');
 
         // Debounce submit saat mengetik
         let timer = null;
@@ -288,7 +280,12 @@
         selG.addEventListener('change', function() {
             form.submit();
         });
+
+        selTA.addEventListener('change', function() {
+            form.submit();
+        });
     });
+
 
     function confirmDeleteGuru(id) {
         Swal.fire({

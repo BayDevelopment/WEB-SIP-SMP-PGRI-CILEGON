@@ -19,7 +19,7 @@ class LoginController extends BaseController
     public function index()
     {
         $data = [
-            'title' => 'Login | SDN Talun 2 Kota Serang'
+            'title' => 'Login | SMP POLGRI'
         ];
         return view('index', $data);
     }

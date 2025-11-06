@@ -200,7 +200,7 @@
                     <div>
                         <div class="eyebrow">Tenaga Pendidik</div>
                         <div class="title">Guru Aktif</div>
-                        <div class="number"><?= esc(number_format($guruCount ?? 0, 0, ',', '.')) ?></div>
+                        <div class="number"><?= esc($guruCount) ?></div>
                         <div class="text-muted">Profesional & berdedikasi</div>
                     </div>
                     <div class="icon-wrap">

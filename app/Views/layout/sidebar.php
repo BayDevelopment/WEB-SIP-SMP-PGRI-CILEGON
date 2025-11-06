@@ -34,26 +34,26 @@
                 <div class="collapse" id="collapseData" data-bs-parent="#sidenavAccordion">
                     <nav class="sb-sidenav-menu-nested nav">
                         <a class="nav-link <?= ($nav_link === 'Data User' ? 'active' : '') ?> mb-2" href="<?= base_url('operator/data-user') ?>">
-                            <i class="fa-solid fa-users me-2"></i> Data User
+                            <i class="fa-solid fa-users me-2"></i> User
                         </a>
                         <a class="nav-link <?= ($nav_link === 'Data Siswa' ? 'active' : '') ?> mb-2" href="<?= base_url('operator/data-siswa') ?>">
-                            <i class="fa-regular fa-id-badge me-2"></i> Data Siswa
+                            <i class="fa-regular fa-id-badge me-2"></i> Siswa
                         </a>
                         <a class="nav-link <?= ($nav_link === 'Data Guru' ? 'active' : '') ?> mb-2" href="<?= base_url('operator/data-guru') ?>">
-                            <i class="fa-solid fa-chalkboard-user me-2"></i> Data Guru
+                            <i class="fa-solid fa-chalkboard-user me-2"></i> Guru
                         </a>
                         <a class="nav-link <?= ($nav_link === 'Data Mata Pelajaran' ? 'active' : '') ?> mb-2"
                             href="<?= base_url('operator/matpel') ?>">
-                            <i class="fa-solid fa-book-open me-2"></i> Data MatPel
+                            <i class="fa-solid fa-book-open me-2"></i> Mata Pelajaran
                         </a>
                         <a class="nav-link <?= ($nav_link === 'Data Kelas' ? 'active' : '') ?> mb-2"
                             href="<?= base_url('operator/kelas') ?>">
-                            <i class="fa-solid fa-person-booth me-2"></i> Data Kelas
+                            <i class="fa-solid fa-person-booth me-2"></i> Kelas
                         </a>
 
                         <a class="nav-link <?= ($nav_link === 'Tahun Ajaran' ? 'active' : '') ?> mb-2"
                             href="<?= base_url('operator/tahun-ajaran') ?>">
-                            <i class="fa-solid fa-calendar-days me-2"></i> Tahun Ajaran
+                            <i class="fa-solid fa-calendar-days me-2"></i> Ajaran
                         </a>
                     </nav>
                 </div>
@@ -69,7 +69,7 @@
                 <div class="collapse" id="collapseData" data-bs-parent="#sidenavAccordion">
                     <nav class="sb-sidenav-menu-nested nav">
                         <a class="nav-link <?= ($nav_link === 'Data Siswa' ? 'active' : '') ?> mb-2" href="<?= base_url('guru/data-siswa') ?>">
-                            <i class="fa-regular fa-id-badge me-2"></i> Data Siswa
+                            <i class="fa-regular fa-id-badge me-2"></i> Siswa
                         </a>
                     </nav>
                 </div>
@@ -84,10 +84,10 @@
                 <div class="collapse" id="collapseData" data-bs-parent="#sidenavAccordion">
                     <nav class="sb-sidenav-menu-nested nav">
                         <a class="nav-link <?= ($nav_link === 'Data Diri' ? 'active' : '') ?> mb-2" href="<?= base_url('siswa/data-diri') ?>">
-                            <i class="fa-regular fa-id-badge me-2"></i> Data Diri
+                            <i class="fa-regular fa-id-badge me-2"></i> Siswa
                         </a>
                         <a class="nav-link <?= ($nav_link === 'Data Guru' ? 'active' : '') ?> mb-2" href="<?= base_url('siswa/data-guru') ?>">
-                            <i class="fa-solid fa-chalkboard-user me-2"></i> Data Guru
+                            <i class="fa-solid fa-chalkboard-user me-2"></i> Guru
                         </a>
                     </nav>
                 </div>
@@ -105,9 +105,9 @@
                 </a>
                 <div class="collapse" id="collapseLaporan" aria-labelledby="headingOne" data-bs-parent="#sidenavAccordion">
                     <nav class="sb-sidenav-menu-nested nav">
-                        <a class="nav-link text-capitalize mb-2 <?= ($nav_link === 'Laporan Data Siswa' ? 'active' : '') ?>" href="<?= base_url('operator/laporan/siswa') ?>"><span><i class="fa-regular fa-id-badge me-2"></i></span> Data siswa</a>
-                        <a class="nav-link text-capitalize mb-2 <?= ($nav_link === 'Laporan Data Guru' ? 'active' : '') ?>" href="<?= base_url('operator/laporan/guru') ?>"><span><i class="fa-solid fa-chalkboard-user me-2"></i></span> Data Guru</a>
-                        <a class="nav-link text-capitalize mb-2 <?= ($nav_link === 'Laporan Nilai' ? 'active' : '') ?>" href="<?= base_url('operator/laporan/nilai-siswa') ?>"><span><i class="fa-solid fa-trophy kpi-icon me-2"></i></span> Nilai Siswa</a>
+                        <a class="nav-link text-capitalize mb-2 <?= ($nav_link === 'Laporan Data Siswa' ? 'active' : '') ?>" href="<?= base_url('operator/laporan/siswa') ?>"><span><i class="fa-regular fa-id-badge me-2"></i></span> Siswa</a>
+                        <a class="nav-link text-capitalize mb-2 <?= ($nav_link === 'Laporan Data Guru' ? 'active' : '') ?>" href="<?= base_url('operator/laporan/guru') ?>"><span><i class="fa-solid fa-chalkboard-user me-2"></i></span> Guru</a>
+                        <a class="nav-link text-capitalize mb-2 <?= ($nav_link === 'Laporan Nilai' ? 'active' : '') ?>" href="<?= base_url('operator/laporan/nilai-siswa') ?>"><span><i class="fa-solid fa-trophy kpi-icon me-2"></i></span> Siswa</a>
                     </nav>
                 </div>
             <?php elseif ($role === "guru"): ?>
@@ -118,7 +118,7 @@
                 </a>
                 <div class="collapse" id="collapseLaporan" aria-labelledby="headingOne" data-bs-parent="#sidenavAccordion">
                     <nav class="sb-sidenav-menu-nested nav">
-                        <a class="nav-link text-capitalize <?= ($nav_link === 'Laporan Data Siswa' ? 'active' : '') ?> mb-2" href="<?= base_url('guru/laporan-siswa') ?>"><span><i class="fa-regular fa-id-badge me-2"></i></span> Data siswa</a>
+                        <a class="nav-link text-capitalize <?= ($nav_link === 'Laporan Data Siswa' ? 'active' : '') ?> mb-2" href="<?= base_url('guru/laporan-siswa') ?>"><span><i class="fa-regular fa-id-badge me-2"></i></span> Siswa</a>
                         <a class="nav-link text-capitalize <?= ($nav_link === 'Laporan Nilai Siswa' ? 'active' : '') ?> mb-2" href="<?= base_url('guru/laporan-nilai-siswa') ?>"><span><i class="fa-solid fa-trophy me-2"></i></span> Nilai Siswa</a>
                     </nav>
                 </div>
@@ -138,6 +138,6 @@
     </div>
     <div class="sb-sidenav-footer">
         <div class="small text-white">Logged in as:</div>
-        <p class="text-white"><?= session()->get('role') ?></p>
+        <p class="text-white text-uppercase"><?= session()->get('role') ?></p>
     </div>
 </nav>

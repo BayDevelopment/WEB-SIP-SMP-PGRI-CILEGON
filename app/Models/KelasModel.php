@@ -12,7 +12,7 @@ class KelasModel extends Model
     protected $returnType       = 'array';
     protected $useSoftDeletes   = false;
     protected $protectFields    = true;
-    protected $allowedFields    = ['nama_kelas', 'tingkat', 'jurusan'];
+    protected $allowedFields    = ['nama_kelas', 'tingkat', 'jurusan', 'id_walikelas'];
 
     // Dates
     protected $useTimestamps = true;

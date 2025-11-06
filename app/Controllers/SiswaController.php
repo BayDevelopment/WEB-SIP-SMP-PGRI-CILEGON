@@ -41,10 +41,10 @@ class SiswaController extends BaseController
         $db = \Config\Database::connect();
 
         // ===== KPI: jumlah guru aktif (tanpa model guru, cukup dari tb_users)
-        $data['guruCount'] = (int) (clone $this->UserModel)
-            ->where('role', 'guru')
-            ->where('is_active', 1)
+        $data['guruCount'] = (int) (clone $this->GuruModel)
+            ->where('status_active', 1)
             ->countAllResults();
+
 
         // ===== Identifikasi siswa yang login (dari session id_user -> tb_siswa.id_siswa)
         $userId = (int) (session()->get('id_user') ?? 0);
@@ -237,7 +237,7 @@ class SiswaController extends BaseController
         $exists = [];
         if ($taTargetId > 0) {
             $existsRows = $gtModel->select('guru_id')
-                ->where('tahun_ajaran_id', $taTargetId)
+                ->where('tahun_ngajar', $taTargetId)
                 ->groupBy('guru_id')
                 ->findAll();
             foreach ($existsRows as $er) {

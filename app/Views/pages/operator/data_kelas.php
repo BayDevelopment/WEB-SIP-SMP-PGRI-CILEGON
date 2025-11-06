@@ -111,6 +111,7 @@
                                 <th>Nama Kelas</th>
                                 <th>Tingkat</th>
                                 <th>Jurusan</th>
+                                <th>Wali Kelas</th>
                                 <th class="text-end">Aksi</th>
                             </tr>
                         </thead>
@@ -134,6 +135,17 @@
                                     <?php else: ?>
                                         <td class="text-danger">Tidak Ada</td>
                                     <?php endif; ?>
+                                    <?php if (!empty($row['wali_nama'])): ?>
+                                        <td>
+                                            <?= esc($row['wali_nama']) ?>
+                                            <?php if (!empty($row['wali_jabatan'])): ?>
+                                                <div class="text-muted small"><?= esc($row['wali_jabatan']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                    <?php else: ?>
+                                        <td class="text-danger">Tidak Ada</td>
+                                    <?php endif; ?>
+
                                     <td class="text-end">
                                         <div class="btn-group btn-group-sm" role="group">
                                             <a href="<?= base_url('operator/kelas/detail/' . urlencode($id_kelas)) ?>"

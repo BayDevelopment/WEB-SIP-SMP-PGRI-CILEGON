@@ -1,9 +1,40 @@
 <nav class="sb-topnav navbar navbar-expand navbar-dark bg-native">
-    <!-- ...brand & toggle... -->
-    <!-- Navbar Brand -->
-    <a class="navbar-brand ps-3" href="<?= base_url('/') ?>">
-        <img src="<?= base_url('assets/img/logo-panel-sdntalun2.svg') ?>" alt="Bootstrap" class="navbar-logo">
+    <a class="navbar-brand brand-wrapper" href="<?= base_url('/') ?>">
+        <!-- Logo jika ada -->
+        <!-- <img src="<?= base_url('assets/img/logo-panel-sdntalun2.svg') ?>" alt="Logo" class="navbar-logo mb-1"> -->
+
+        <span class="brand-main">SIP PGRI</span>
+        <span class="brand-panel">P A N E L</span>
     </a>
+    <style>
+        .brand-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            /* Tengah horizontal */
+            justify-content: center;
+            /* Tengah vertikal jika perlu */
+            text-align: center;
+        }
+
+        .brand-main {
+            font-weight: 700;
+            font-size: 1.25rem;
+            /* Modern dan cukup besar */
+        }
+
+        .brand-panel {
+            font-weight: 700;
+            font-size: 0.85rem;
+            letter-spacing: 0.35em;
+            /* Jadi P A N E L */
+            color: #0d6efd;
+            text-transform: uppercase;
+            margin-top: -2px;
+            /* Sedikit rapat ke atas */
+        }
+    </style>
+
 
     <!-- Sidebar Toggle -->
     <button class="btn btn-link btn-sm me-4" id="sidebarToggle">

@@ -146,7 +146,7 @@
                         <select class="form-select<?= $hasErr('tingkat') ? ' is-invalid' : '' ?>"
                             id="tingkat" name="tingkat" required aria-describedby="tingkatFeedback">
                             <option value="" disabled <?= old('tingkat') ? '' : 'selected' ?>>— Pilih Tingkat —</option>
-                            <?php foreach (['1', '2', '3', '4', '5', '6'] as $t): ?>
+                            <?php foreach (['7', '8', '9'] as $t): ?>
                                 <option value="<?= $t ?>" <?= old('tingkat') === $t ? 'selected' : '' ?>><?= $t ?></option>
                             <?php endforeach; ?>
                         </select>
@@ -173,6 +173,26 @@
                         <?php endif; ?>
                         <div class="form-text">Biarkan kosong bila tidak menggunakan jurusan.</div>
                     </div>
+                    <div class="col-md-6">
+                        <label for="id_walikelas" class="form-label">Wali Kelas</label>
+                        <select name="id_walikelas" id="id_walikelas"
+                            class="form-select<?= $hasErr('id_walikelas') ? ' is-invalid' : '' ?>">
+                            <option value="">-- Pilih Wali Kelas --</option>
+                            <?php foreach ($guruList as $guru): ?>
+                                <option value="<?= esc($guru['id_guru']) ?>"
+                                    <?= old('id_walikelas') == $guru['id_guru'] ? 'selected' : '' ?>>
+                                    <?= esc($guru['nama_lengkap']) ?> (<?= esc($guru['jabatan']) ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php if ($hasErr('id_walikelas')): ?>
+                            <div class="invalid-feedback d-block">
+                                <?= esc($getErr('id_walikelas')) ?>
+                            </div>
+                        <?php endif; ?>
+                        <div class="form-text">Pilih guru yang akan menjadi wali kelas.</div>
+                    </div>
+
                 </div>
 
                 <!-- Actions -->

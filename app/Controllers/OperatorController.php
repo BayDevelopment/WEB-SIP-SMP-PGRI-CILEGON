@@ -64,20 +64,50 @@ class OperatorController extends BaseController
         $data['ta_aktif'] = $taAktif;
 
         // ===== Guru Aktif (distinct)
-        $aktifSet = ['1', 'aktif', 'active', 'ya', 'true'];
-        if ($taId > 0) {
-            $guruCount = (int) (clone $this->GuruTahunanModel)
-                ->select('COUNT(DISTINCT guru_id) AS jml', false)
-                ->where('tahun_ajaran_id', $taId)
-                ->groupStart()->whereIn('status', $aktifSet)->orWhere('status', 1)->groupEnd()
-                ->get()->getRow('jml');
-        } else {
-            $guruCount = (int) (clone $this->ModelGuru)
-                ->select('COUNT(DISTINCT id_guru) AS jml', false)
-                ->groupStart()->whereIn('status', $aktifSet)->orWhere('status', 1)->groupEnd()
-                ->get()->getRow('jml');
-        }
+        $aktifSet = ['aktif', 'Aktif', 1, '1'];
+        $guruCount = 0;
+
+        // if ($taId > 0) {
+        //     $builder = (clone $this->GuruTahunanModel)
+        //         ->select('COUNT(DISTINCT guru_id) AS jml', false)
+        //         ->where('tahun_ngajar', $taId)
+        //         ->groupStart()
+        //         ->whereIn('status', $aktifSet)
+        //         ->orWhere('status', 1)
+        //         ->groupEnd();
+
+        //     $result = $builder->get()->getRowArray();
+
+        //     // Pastikan tidak null
+        //     $guruCount = isset($result['jml']) ? (int)$result['jml'] : 0;
+        // } else {
+        //     $builder = (clone $this->ModelGuru)
+        //         ->select('COUNT(DISTINCT id_guru) AS jml', false)
+        //         ->groupStart()
+        //         ->whereIn('status_active', $aktifSet)
+        //         ->orWhere('status_active', 1)
+        //         ->groupEnd();
+
+        //     $result = $builder->get()->getRowArray();
+        //     $guruCount = isset($result['jml']) ? (int)$result['jml'] : 0;
+        // }
+
+        // $data['guruCount'] = $guruCount;
+        // ===== Hitung Guru Aktif dari tb_guru
+        $aktifSet = ['aktif', 'Aktif', 1, '1'];
+
+        $builder = (clone $this->ModelGuru)
+            ->select('COUNT(DISTINCT id_guru) AS jml', false)
+            ->groupStart()
+            ->whereIn('status_active', $aktifSet)
+            ->orWhere('status_active', 1)
+            ->groupEnd();
+
+        $result = $builder->get()->getRowArray();
+        $guruCount = isset($result['jml']) ? (int)$result['jml'] : 0;
+
         $data['guruCount'] = $guruCount;
+
 
         // ===== Siswa aktif per kelas
         $rowsPerKelas = $db->table('tb_siswa s')
@@ -274,7 +304,7 @@ class OperatorController extends BaseController
             ->findAll(200);
 
         return view('pages/operator/tambah_siswa', [
-            'title'         => 'Tambah siswa | SDN Talun 2 Kota Serang',
+            'title'         => 'Tambah siswa | SMP PGRI',
             'sub_judul'     => 'Tambah Siswa/i',
             'nav_link'      => 'Tambah Siswa',
             'd_user'        => $belumIsi,
@@ -327,7 +357,7 @@ class OperatorController extends BaseController
                 'required'   => 'Nama orang tua wajib diisi.',
                 'min_length' => 'Minimal 3 karakter.'
             ]],
-            'phone'       => ['rules' => 'required|numeric|min_length[8]|max_length[20]', 'errors' => [
+            'phone'       => ['rules' => 'permit_empty|numeric|min_length[8]|max_length[20]', 'errors' => [
                 'required'   => 'Nomor HP wajib diisi.',
                 'numeric'    => 'Nomor HP harus angka.',
                 'min_length' => 'Nomor HP minimal 8 digit.',
@@ -527,7 +557,7 @@ class OperatorController extends BaseController
             'birth_date'  => 'required|valid_date[Y-m-d]',
             'address'     => 'permit_empty',
             'parent_name' => 'required|min_length[3]',
-            'phone'       => 'required|numeric|min_length[8]|max_length[20]',
+            'phone'       => 'permit_empty|numeric|min_length[8]|max_length[20]',
             'photo'       => 'permit_empty|is_image[photo]|max_size[photo,2048]|ext_in[photo,jpg,jpeg,png]|mime_in[photo,image/jpg,image/jpeg,image/png]',
             'id_kelas'    => 'required|is_natural_no_zero|is_not_unique[tb_kelas.id_kelas]', // validasi input
         ];
@@ -639,26 +669,29 @@ class OperatorController extends BaseController
         // ===== Ambil TA aktif (fallback TA terbaru jika tidak ada yang aktif)
         $taAktif = $this->TahunAjaran
             ->where('is_active', 1)
-            ->orderBy('tahun', 'DESC')->orderBy('semester', 'DESC')
+            ->orderBy('tahun', 'DESC')
+            ->orderBy('semester', 'DESC')
             ->first();
+
         if (! $taAktif) {
             $taAktif = $this->TahunAjaran
-                ->orderBy('tahun', 'DESC')->orderBy('semester', 'DESC')
+                ->orderBy('tahun', 'DESC')
+                ->orderBy('semester', 'DESC')
                 ->first();
         }
+
         $taAktifId = (int)($taAktif['id_tahun_ajaran'] ?? 0);
 
         // ===== Riwayat tb_siswa_tahun untuk siswa ini (join ke tahun ajaran untuk label)
-        // pastikan sudah ada $this->SiswaTahunModel di __construct
         $riwayatTahun = $this->SiswaTahunanModel
             ->select('tb_siswa_tahun.*, ta.tahun, ta.semester, ta.is_active AS ta_is_active')
             ->join('tb_tahun_ajaran ta', 'ta.id_tahun_ajaran = tb_siswa_tahun.tahun_ajaran_id', 'left')
             ->where('tb_siswa_tahun.siswa_id', $siswaId)
-            ->orderBy('ta.tahun', 'DESC')->orderBy('ta.semester', 'DESC')
+            ->orderBy('ta.tahun', 'DESC')
+            ->orderBy('ta.semester', 'DESC')
             ->findAll();
 
         // ===== Tentukan record yang akan diedit:
-        // 1) cari untuk TA aktif; 2) kalau tidak ada, pakai entri terbaru (riwayat pertama)
         $siswaTahunEdit = null;
         if ($taAktifId > 0) {
             $siswaTahunEdit = $this->SiswaTahunanModel
@@ -666,21 +699,23 @@ class OperatorController extends BaseController
                 ->where('tahun_ajaran_id', $taAktifId)
                 ->first();
         }
+
         if (! $siswaTahunEdit && ! empty($riwayatTahun)) {
             $siswaTahunEdit = $riwayatTahun[0]; // yang paling baru berdasar order di atas
         }
 
         // ===== Supply dropdown data untuk view:
-        // d_siswa: minimal data siswa ini saja (biar select terisi)
         $d_siswa = [[
             'id_siswa'  => $detailSiswa['id_siswa'],
             'full_name' => $detailSiswa['full_name'] ?? ($detailSiswa['nama_lengkap'] ?? '—'),
             'nisn'      => $detailSiswa['nisn'] ?? '',
         ]];
 
-        // d_tahun: semua TA untuk opsi pindah/ubah jika perlu
+        // Tahun ajaran: tampilkan semua (aktif & tidak aktif)
         $d_tahun = $this->TahunAjaran
-            ->orderBy('tahun', 'DESC')->orderBy('semester', 'DESC')
+            ->select('id_tahun_ajaran, tahun, semester, is_active')
+            ->orderBy('tahun', 'DESC')
+            ->orderBy('semester', 'ASC')
             ->findAll();
 
         $data = [
@@ -689,16 +724,17 @@ class OperatorController extends BaseController
             'nav_link'       => 'Data Siswa',
             'siswa'          => $detailSiswa,
 
-            // tambahan utk form edit tb_siswa_tahun
             'd_siswa'        => $d_siswa,
             'd_tahun'        => $d_tahun,
             'ta_aktif'       => $taAktif,
-            'riwayatTahun'   => $riwayatTahun,    // list riwayat (untuk ditampilkan tabel/accordion jika mau)
-            'siswaTahunEdit' => $siswaTahunEdit,  // record yg sedang diedit (bisa null)
+            'riwayatTahun'   => $riwayatTahun,
+            'siswaTahunEdit' => $siswaTahunEdit,
         ];
 
         return view('pages/operator/detail_siswa', $data);
     }
+
+
     public function aksi_edit_detail_siswa()
     {
         $req = $this->request;
@@ -1128,29 +1164,18 @@ class OperatorController extends BaseController
     // DATA GURU
     public function data_guru()
     {
-        $req    = $this->request;
-        $q      = trim((string) ($req->getGet('q') ?? ''));
-        $gender = strtoupper(trim((string) ($req->getGet('gender') ?? ''))); // L / P / ''
-        $idTA   = (int) ($req->getGet('tahunajaran') ?? 0);
+        $req         = $this->request;
+        $q           = trim((string) ($req->getGet('q') ?? ''));
+        $gender      = strtoupper(trim((string) ($req->getGet('gender') ?? ''))); // L / P / ''
+        $tahunNgajar = trim((string) ($req->getGet('tahun_ngajar') ?? ''));
 
-        $guruModel = new \App\Models\ModelGuru();        // table: tb_guru
-        $gtModel   = new \App\Models\GuruTahunanModel(); // table: tb_guru_tahun (asumsi)
-        $taModel   = new \App\Models\TahunAjaranModel(); // table: tb_tahun_ajaran
-        $gmModel   = new \App\Models\GuruMatpel();       // table: tb_guru_mapel / tbl_guru_mapel
+        $guruModel = new \App\Models\ModelGuru();         // tb_guru
+        $gtModel   = new \App\Models\GuruTahunanModel();  // tb_guru_tahun
+        $gmModel   = new \App\Models\GuruMatpel();        // tb_guru_mapel
 
-        // 1) Tentukan TA target (parameter ?tahunajaran=... atau fallback yang is_active=1)
-        $taTargetId = 0;
-        if ($idTA > 0) {
-            $ta = $taModel->select('id_tahun_ajaran')->where('id_tahun_ajaran', $idTA)->first();
-            $taTargetId = $ta ? (int) $ta['id_tahun_ajaran'] : 0;
-        } else {
-            $ta = $taModel->select('id_tahun_ajaran')->where('is_active', 1)->first();
-            $taTargetId = $ta ? (int) $ta['id_tahun_ajaran'] : 0;
-        }
-
-        // 2) Ambil list guru + filter q/gender + sertakan jabatan
+        // 1) Ambil semua guru + filter q/gender
         $gq = $guruModel
-            ->select('id_guru, nip, nama_lengkap, jenis_kelamin, jabatan, status_active')
+            ->select('id_guru, nip, nama_lengkap, jenis_kelamin, jabatan, foto, status_active')
             ->orderBy('nama_lengkap', 'ASC');
 
         if ($gender === 'L' || $gender === 'P') {
@@ -1158,7 +1183,6 @@ class OperatorController extends BaseController
         }
 
         if ($q !== '') {
-            // cari di NIP / Nama (gunakan LIKE)
             $gq->groupStart()
                 ->like('nip', $q)
                 ->orLike('nama_lengkap', $q)
@@ -1167,45 +1191,69 @@ class OperatorController extends BaseController
 
         $rows = $gq->findAll();
 
-        // 3) Flag "sudah ada entri guru_tahun" untuk TA target (opsional kalau ada tabelnya)
+        // 2) Ambil daftar semua tahun_ngajar untuk dropdown filter (dari tb_guru_tahun)
+        $listTahunRaw = $gtModel
+            ->select('tahun_ngajar')
+            ->groupBy('tahun_ngajar')
+            ->orderBy('tahun_ngajar', 'DESC')
+            ->findAll();
+
+        $listTahun = array_column($listTahunRaw, 'tahun_ngajar') ?? [];
+
+        // 3) Flag: guru sudah ada entri di tb_guru_tahun
+        //    Kalau $tahunNgajar diisi → cek laporan khusus tahun itu
+        //    Kalau kosong → cek ada laporan di tahun manapun
         $exists = [];
-        if ($taTargetId > 0) {
-            $existsRows = $gtModel
-                ->select('guru_id')
-                ->where('tahun_ajaran_id', $taTargetId)
-                ->groupBy('guru_id')
-                ->findAll();
-            foreach ($existsRows as $er) {
-                $exists[(int) $er['guru_id']] = true;
-            }
+
+        $existsQ = $gtModel->select('guru_id');
+        if ($tahunNgajar !== '') {
+            $existsQ->where('tahun_ngajar', $tahunNgajar);
         }
 
-        // 4) Flag "sudah punya mapel" — PER TA (pakai kolom yang benar!)
-        //   Catatan: di thread sebelumnya kolomnya adalah `id_tahun_ajaran`, bukan `tahun_ajaran_id`.
+        $existsRows = $existsQ
+            ->groupBy('guru_id')
+            ->findAll();
+
+        foreach ($existsRows as $er) {
+            $exists[(int) $er['guru_id']] = true;
+        }
+
+        // 4) Flag: guru sudah punya mapel (di tb_guru_mapel)
+        //    Kalau $tahunNgajar diisi → cek mapel hanya utk tahun_ngajar itu
+        //    Kalau kosong → cek mapel di tahun mana saja (global)
         $hasMapel = [];
-        $mapelB = $gmModel->builder()
-            ->select('id_guru')
-            ->groupBy('id_guru');
 
-        // deteksi nama kolom TA pada tabel penugasan
-        $taCol = 'id_tahun_ajaran';
-        // kalau skema kamu lain (mis. tahun_ajaran_id), silakan override manual:
-        // $taCol = 'tahun_ajaran_id';
+        $mapelB = $gmModel->builder();
+        $mapelB->select('tb_guru_mapel.id_guru');
 
-        if ($taTargetId > 0) {
-            $mapelB->where($taCol, $taTargetId);
+        if ($tahunNgajar !== '') {
+            // join ke tabel tahun ajaran, sesuaikan nama tabel/kolom dengan skemamu
+            $mapelB->join(
+                'tb_tahun_ajaran ta',
+                'ta.id_tahun_ajaran = tb_guru_mapel.id_tahun_ajaran',
+                'left'
+            );
+            $mapelB->where('ta.tahun_ngajar', $tahunNgajar);
         }
+
+        $mapelB->groupBy('tb_guru_mapel.id_guru');
 
         $mapelRows = $mapelB->get()->getResultArray();
+
         foreach ($mapelRows as $mr) {
             $hasMapel[(int) $mr['id_guru']] = true;
         }
 
-        // 5) Sisipkan flag ke setiap guru (dipakai view)
+        // 5) Sisipkan flag ke setiap guru
         $d_guru = array_map(function (array $g) use ($exists, $hasMapel) {
             $gid = (int) $g['id_guru'];
-            $g['has_laporan_ta'] = !empty($exists[$gid]);   // sudah ada entri di TA target
-            $g['has_mapel']      = !empty($hasMapel[$gid]); // sudah punya mapel di TA target
+
+            // Sudah ada laporan? (entri di tb_guru_tahun)
+            $g['has_laporan_ta'] = !empty($exists[$gid]);
+
+            // Sudah punya mapel? (entri di tb_guru_mapel)
+            $g['has_mapel'] = !empty($hasMapel[$gid]);
+
             return $g;
         }, $rows);
 
@@ -1216,12 +1264,11 @@ class OperatorController extends BaseController
             'd_guru'       => $d_guru,
             'q'            => $q,
             'gender'       => $gender,
-            'tahunajaran'  => $taTargetId,
+            'tahun_ngajar' => $tahunNgajar,
+            'listTahun'    => $listTahun,
             'totalGuru'    => count($d_guru),
         ]);
     }
-
-
 
     public function page_tambah_guru()
     {
@@ -1287,9 +1334,8 @@ class OperatorController extends BaseController
                 ]
             ],
             'no_telp' => [
-                'rules'  => 'required|numeric|min_length[8]|max_length[20]',
+                'rules'  => 'permit_empty|numeric|min_length[8]|max_length[20]',
                 'errors' => [
-                    'required'   => 'No. Telepon wajib diisi.',
                     'numeric'    => 'No. Telepon harus berupa angka.',
                     'min_length' => 'No. Telepon minimal 8 digit.',
                     'max_length' => 'No. Telepon maksimal 20 digit.'
@@ -1316,7 +1362,7 @@ class OperatorController extends BaseController
                 ]
             ],
             'jabatan' => [
-                'rules'  => 'permit_empty|in_list[Kepala Sekolah,Wakil Kepala,Guru,Wali Kelas,Operator,Staff]',
+                'rules'  => 'permit_empty|in_list[Kepala Sekolah,Guru Mapel,Wali Kelas]',
                 'errors' => [
                     'in_list' => 'Jabatan tidak valid.'
                 ]
@@ -1339,7 +1385,7 @@ class OperatorController extends BaseController
         $statusActive = (int) $req->getPost('status_active');
 
         $jabatanPost  = trim((string) $req->getPost('jabatan'));
-        $whitelistJabatan = ['Kepala Sekolah', 'Wakil Kepala', 'Guru', 'Wali Kelas', 'Operator', 'Staff'];
+        $whitelistJabatan = ['Kepala Sekolah', 'Guru Mapel', 'Wali Kelas'];
         $jabatan = in_array($jabatanPost, $whitelistJabatan, true) ? $jabatanPost : null;
 
         // ---------- CEK USER VALID ----------
@@ -1517,9 +1563,8 @@ class OperatorController extends BaseController
                 ],
             ],
             'no_telp' => [
-                'rules'  => 'required|numeric|min_length[8]|max_length[20]',
+                'rules'  => 'permit_empty|numeric|min_length[8]|max_length[20]',
                 'errors' => [
-                    'required'   => 'No. HP/WhatsApp wajib diisi.',
                     'numeric'    => 'No. HP/WhatsApp harus berupa angka.',
                     'min_length' => 'No. HP/WhatsApp minimal 8 digit.',
                     'max_length' => 'No. HP/WhatsApp maksimal 20 digit.',
@@ -1546,7 +1591,7 @@ class OperatorController extends BaseController
                 ],
             ],
             'jabatan' => [
-                'rules'  => 'permit_empty|in_list[Kepala Sekolah,Wakil Kepala,Guru,Wali Kelas,Operator,Staff]',
+                'rules'  => 'permit_empty|in_list[Kepala Sekolah,Guru Mapel,Wali Kelas]',
                 'errors' => [
                     'in_list' => 'Jabatan tidak valid.',
                 ],
@@ -1568,7 +1613,7 @@ class OperatorController extends BaseController
         $statusActive = (int)$this->request->getPost('status_active');
 
         $jabatanPost       = trim((string)$this->request->getPost('jabatan'));
-        $whitelistJabatan  = ['Kepala Sekolah', 'Wakil Kepala', 'Guru', 'Wali Kelas', 'Operator', 'Staff'];
+        $whitelistJabatan  = ['Kepala Sekolah', 'Guru Mapel', 'Wali Kelas'];
         $jabatan           = $jabatanPost !== '' && in_array($jabatanPost, $whitelistJabatan, true) ? $jabatanPost : null;
 
         // (opsional) pastikan user masih role guru
@@ -1856,262 +1901,269 @@ class OperatorController extends BaseController
 
     public function aksi_detail_update_guru_mapel(string $nipParam)
     {
+
         $nip = urldecode(trim($nipParam));
 
-        // 1) Lock guru (+ ambil jabatan)
+
+
+        // 1) Ambil guru
+
         $guru = $this->ModelGuru
+
             ->select('id_guru, jabatan')
+
             ->where('nip', $nip)
+
             ->first();
 
+
+
         if (!$guru) {
+
             return redirect()->to(base_url('operator/data-guru'))
+
                 ->with('sweet_error', 'Guru tidak ditemukan.');
         }
 
-        $idGuru   = (int)$guru['id_guru'];
-        $jabatan  = mb_strtolower(trim((string)($guru['jabatan'] ?? '')), 'UTF-8');
-        $isWali   = ($jabatan === 'wali kelas');
-        $isGuru   = ($jabatan === 'guru'); // silakan sesuaikan jika ada variasi lain
 
-        // 2) Validasi (Indonesia)
+
+        $idGuru  = (int) $guru['id_guru'];
+
+        $jabatan = strtolower(trim($guru['jabatan']));
+
+
+
+        // 2) Validasi input
+
         $rules = [
-            'id_mapel'            => 'required',               // array/atau single → kita normalkan
-            'id_mapel.*'          => 'is_natural_no_zero',
-            'id_tahun_ajaran'     => 'required|is_natural_no_zero',
-            'id_kelas'            => 'permit_empty',           // opsional
-            'id_kelas.*'          => 'is_natural_no_zero',
-            'jam_per_minggu'      => 'required|integer|greater_than_equal_to[0]|less_than_equal_to[40]',
-            'keterangan'          => 'permit_empty|max_length[190]',
+
+            'id_mapel'        => 'required|is_natural_no_zero',
+
+            'id_tahun_ajaran' => 'required|is_natural_no_zero',
+
+            'id_kelas'        => 'permit_empty',
+
+            'id_kelas.*'      => 'is_natural_no_zero',
+
+            'jam_per_minggu'  => 'required|integer|greater_than_equal_to[0]|less_than_equal_to[40]',
+
+            'keterangan'      => 'permit_empty|max_length[190]',
+
         ];
+
         $messages = [
+
             'id_mapel' => [
-                'required' => 'Silakan pilih minimal satu mata pelajaran.',
-            ],
-            'id_mapel.*' => [
+
+                'required'           => 'Mata pelajaran wajib dipilih.',
+
                 'is_natural_no_zero' => 'Mata pelajaran tidak valid.',
+
             ],
+
             'id_tahun_ajaran' => [
-                'required' => 'Tahun ajaran wajib dipilih.',
+
+                'required'           => 'Tahun ajaran wajib dipilih.',
+
                 'is_natural_no_zero' => 'Tahun ajaran tidak valid.',
+
             ],
+
             'id_kelas.*' => [
+
                 'is_natural_no_zero' => 'Data kelas tidak valid.',
+
             ],
+
             'jam_per_minggu' => [
-                'required' => 'Jam per minggu wajib diisi.',
-                'integer'  => 'Jam per minggu harus berupa bilangan bulat.',
-                'greater_than_equal_to' => 'Jam per minggu minimal 0.',
-                'less_than_equal_to'    => 'Jam per minggu maksimal 40.',
+
+                'required'               => 'Jam per minggu wajib diisi.',
+
+                'integer'                => 'Jam per minggu harus berupa bilangan bulat.',
+
+                'greater_than_equal_to'  => 'Jam per minggu minimal 0.',
+
+                'less_than_equal_to'     => 'Jam per minggu maksimal 40.',
+
             ],
+
             'keterangan' => [
+
                 'max_length' => 'Keterangan maksimal 190 karakter.',
+
             ],
+
         ];
+
+
+
         if (! $this->validate($rules, $messages)) {
+
             return redirect()->back()->withInput()
+
                 ->with('errors', $this->validator->getErrors())
+
                 ->with('sweet_error', 'Validasi gagal. Periksa kembali isian Anda.');
         }
 
+
+
         // 3) Ambil input
-        $idTa   = (int)$this->request->getPost('id_tahun_ajaran');
-        $jam    = (int)$this->request->getPost('jam_per_minggu');
-        $ketRaw = trim((string)$this->request->getPost('keterangan'));
-        $ket    = ($ketRaw !== '') ? $ketRaw : null;
 
-        // Normalisasi mapel jadi array unik-int
-        $mapelPost = $this->request->getPost('id_mapel');
-        if (!is_array($mapelPost)) $mapelPost = [$mapelPost];
-        $mapelIds = array_values(array_unique(array_filter(array_map(static function ($v) {
-            $n = (int)$v;
-            return $n > 0 ? $n : null;
-        }, $mapelPost))));
+        $idMapel = (int) $this->request->getPost('id_mapel');
 
-        if (empty($mapelIds)) {
-            return redirect()->back()->withInput()
-                ->with('sweet_error', 'Silakan pilih minimal satu mata pelajaran.');
-        }
+        $idTa    = (int) $this->request->getPost('id_tahun_ajaran');
 
-        // Validasi mapel ada di master
-        $validMapelIds = $this->ModelMatpel->whereIn('id_mapel', $mapelIds)->findColumn('id_mapel');
-        $validMapelIds = array_map('intval', $validMapelIds ?? []);
-        if (count($validMapelIds) !== count($mapelIds)) {
-            return redirect()->back()->withInput()
-                ->with('sweet_error', 'Terdapat mata pelajaran yang tidak valid.');
-        }
+        $jam     = (int) $this->request->getPost('jam_per_minggu');
 
-        // Kelas (opsional): jika dikirim, sinkronkan; jika tidak, jangan ubah kelas
+        $ket     = trim((string) $this->request->getPost('keterangan')) ?: null;
+
+
+
+        // Ambil kelas (bisa banyak)
+
         $kelasPost = $this->request->getPost('id_kelas');
-        $kelasArr  = null;
+
+        $kelasArr  = [];
+
         if (!is_null($kelasPost)) {
-            if (!is_array($kelasPost)) $kelasPost = [$kelasPost];
-            $kelasArr = array_values(array_unique(array_filter(array_map(static function ($v) {
-                $n = (int)$v;
-                return $n > 0 ? $n : null;
-            }, $kelasPost))));
 
-            if (!empty($kelasArr)) {
-                $validKelas = $this->ModelKelas->whereIn('id_kelas', $kelasArr)->findColumn('id_kelas');
-                $validKelas = array_map('intval', $validKelas ?? []);
-                if (count($validKelas) !== count($kelasArr)) {
-                    return redirect()->back()->withInput()
-                        ->with('sweet_error', 'Terdapat kelas yang tidak valid.');
-                }
-            }
+            $kelasArr = is_array($kelasPost) ? $kelasPost : [$kelasPost];
+
+            $kelasArr = array_values(array_unique(array_filter(array_map('intval', $kelasArr))));
         }
 
-        // ====== ATURAN JABATAN ======
-        // Wali Kelas: 1 kelas saja (wajib tepat satu), mapel boleh > 1
-        if ($isWali) {
-            // Jika user mengirim kelas → wajib tepat satu
-            if (is_array($kelasArr)) {
-                if (count($kelasArr) !== 1) {
-                    return redirect()->back()->withInput()
-                        ->with('sweet_error', 'Wali Kelas hanya boleh memilih satu kelas.');
-                }
-            } else {
-                // Kelas tidak dikirim → cek existing di TA ini. Jika kosong → wajib pilih satu kelas.
-                $distinctKelas = $this->ModelGuruMatpel->select('id_kelas')
-                    ->where([
-                        'id_guru'         => $idGuru,
-                        'id_tahun_ajaran' => $idTa,
-                    ])->where('id_kelas IS NOT NULL', null, false)
-                    ->groupBy('id_kelas')
-                    ->findColumn('id_kelas');
 
-                $distinctKelas = array_map('intval', $distinctKelas ?? []);
-                if (empty($distinctKelas)) {
-                    return redirect()->back()->withInput()
-                        ->with('sweet_error', 'Wali Kelas wajib memilih tepat satu kelas.');
-                }
-                if (count($distinctKelas) > 1) {
-                    return redirect()->back()->withInput()
-                        ->with('sweet_error', 'Data wali kelas ini memiliki lebih dari satu kelas pada tahun ajaran ini. Mohon rapikan data terlebih dahulu.');
-                }
-                // tetap biarkan $kelasArr = null (mode tidak mengubah kelas), hanya update jam/ket.
-            }
+
+        // 4) Validasi mapel
+
+        $validMapel = $this->ModelMatpel->find($idMapel);
+
+        if (!$validMapel) {
+
+            return redirect()->back()->withInput()
+
+                ->with('sweet_error', 'Mata pelajaran tidak ditemukan.');
         }
 
-        // Guru (biasa): 1 mapel saja, kelas boleh banyak
-        if ($isGuru) {
-            if (count($mapelIds) !== 1) {
+
+
+        // 5) Validasi kelas (jika diisi)
+
+        if (!empty($kelasArr)) {
+
+            $validKelas = $this->ModelKelas
+
+                ->whereIn('id_kelas', $kelasArr)
+
+                ->findColumn('id_kelas');
+
+
+
+            if (count($validKelas ?? []) !== count($kelasArr)) {
+
                 return redirect()->back()->withInput()
-                    ->with('sweet_error', 'Guru hanya diperbolehkan memiliki satu mata pelajaran.');
+
+                    ->with('sweet_error', 'Terdapat kelas yang tidak valid.');
             }
         }
+
+
 
         $gmModel = $this->ModelGuruMatpel;
 
-        // 4) Transaksi
-        $db = \Config\Database::connect();
+        $db      = \Config\Database::connect();
+
         $db->transBegin();
 
+
+
         try {
-            // Ambil semua penugasan EXISTING untuk guru + TA ini
-            $existing = $gmModel->select('id_guru_mapel, id_mapel, id_kelas')
-                ->where([
+
+            // ================================
+
+            // STEP PENTING: HAPUS DATA LAMA
+
+            // ================================
+
+            // Hapus SEMUA penugasan guru di tahun ajaran ini
+
+            // (baik mapel maupun kelas sebelumnya)
+
+            $gmModel->where('id_guru', $idGuru)
+
+                ->where('id_tahun_ajaran', $idTa)
+
+                ->delete();
+
+
+
+            // ================================
+
+            // INSERT DATA BARU
+
+            // ================================
+
+            if (empty($kelasArr)) {
+
+                // tanpa kelas spesifik
+
+                $gmModel->insert([
+
                     'id_guru'         => $idGuru,
+
+                    'id_mapel'        => $idMapel,
+
                     'id_tahun_ajaran' => $idTa,
-                ])->findAll();
 
-            // Index existing: per mapel → list kelas
-            $byMapel = [];
-            foreach ($existing as $r) {
-                $mid = (int)$r['id_mapel'];
-                $kid = (int)$r['id_kelas'];
-                $byMapel[$mid][$kid] = (int)$r['id_guru_mapel'];
-            }
+                    'jam_per_minggu'  => $jam,
 
-            // --- 4A) Hapus semua MAPEL yang tidak lagi dipilih (untuk TA ini)
-            $existingMapels = array_keys($byMapel);
-            $mapelsToDelete = array_diff($existingMapels, $mapelIds);
-            if (!empty($mapelsToDelete)) {
-                $gmModel->where([
-                    'id_guru'         => $idGuru,
-                    'id_tahun_ajaran' => $idTa,
-                ])->whereIn('id_mapel', $mapelsToDelete)->delete();
-            }
+                    'keterangan'      => $ket,
 
-            // --- 4B) Untuk setiap MAPEL yang dipilih:
-            foreach ($mapelIds as $mid) {
-                $existingKelasForMapel = array_keys($byMapel[$mid] ?? []);
+                ]);
+            } else {
 
-                if (is_array($kelasArr)) {
-                    // MODE SINKRON KELAS (kelas dikirim)
-                    // (Jika Wali Kelas → kelasArr validasinya sudah dipastikan 1 item)
-                    $desired = $kelasArr;
+                // dengan beberapa kelas
 
-                    // Insert yang belum ada
-                    $toInsert = array_diff($desired, $existingKelasForMapel);
-                    foreach ($toInsert as $kid) {
-                        $gmModel->insert([
-                            'id_guru'         => $idGuru,
-                            'id_mapel'        => $mid,
-                            'id_tahun_ajaran' => $idTa,
-                            'id_kelas'        => (int)$kid,
-                            'jam_per_minggu'  => $jam,
-                            'keterangan'      => $ket,
-                        ]);
-                    }
+                foreach ($kelasArr as $kid) {
 
-                    // Update jam/ket untuk yang dipertahankan
-                    $toKeep = array_intersect($existingKelasForMapel, $desired);
-                    if (!empty($toKeep)) {
-                        $ids = [];
-                        foreach ($toKeep as $kid) {
-                            $ids[] = (int)($byMapel[$mid][$kid] ?? 0);
-                        }
-                        foreach ($ids as $pk) {
-                            if ($pk > 0) {
-                                $gmModel->update($pk, [
-                                    'jam_per_minggu' => $jam,
-                                    'keterangan'     => $ket,
-                                ]);
-                            }
-                        }
-                    }
+                    $gmModel->insert([
 
-                    // Hapus yang tidak dipilih lagi
-                    $toDelete = array_diff($existingKelasForMapel, $desired);
-                    if (!empty($toDelete)) {
-                        $gmModel->where([
-                            'id_guru'         => $idGuru,
-                            'id_mapel'        => $mid,
-                            'id_tahun_ajaran' => $idTa,
-                        ])->whereIn('id_kelas', $toDelete)->delete();
-                    }
-                } else {
-                    // MODE TANPA PERUBAHAN KELAS (kelas TIDAK dikirim)
-                    // → hanya update jam/ket untuk semua baris mapel ini
-                    if (!empty($existingKelasForMapel)) {
-                        $ids = [];
-                        foreach ($existingKelasForMapel as $kid) {
-                            $ids[] = (int)($byMapel[$mid][$kid] ?? 0);
-                        }
-                        foreach ($ids as $pk) {
-                            if ($pk > 0) {
-                                $gmModel->update($pk, [
-                                    'jam_per_minggu' => $jam,
-                                    'keterangan'     => $ket,
-                                ]);
-                            }
-                        }
-                    }
-                    // tidak ada insert/delete kelas pada cabang ini
+                        'id_guru'         => $idGuru,
+
+                        'id_mapel'        => $idMapel,
+
+                        'id_tahun_ajaran' => $idTa,
+
+                        'id_kelas'        => $kid,
+
+                        'jam_per_minggu'  => $jam,
+
+                        'keterangan'      => $ket,
+
+                    ]);
                 }
             }
 
+
+
             $db->transCommit();
         } catch (\Throwable $e) {
+
             $db->transRollback();
+
             return redirect()->back()->withInput()
-                ->with('sweet_error', 'Gagal menyimpan penugasan: ' . $e->getMessage());
+
+                ->with('sweet_error', 'Gagal menyimpan data: ' . $e->getMessage());
         }
 
+
+
         return redirect()->to(base_url('operator/data-guru'))
-            ->with('sweet_success', 'Penugasan berhasil diperbarui.');
+
+            ->with('sweet_success', 'Data guru-mapel berhasil diperbarui.');
     }
+
 
 
     public function delete_data_guru($id = null)
@@ -3385,7 +3437,7 @@ class OperatorController extends BaseController
 
     // GURU MAPEL
     // di class controller (mis. Operator)
-    private array $blockedJabatan = ['kepala sekolah', 'wakil kepala', 'operator', 'staff'];
+    private array $blockedJabatan = ['kepala sekolah'];
 
     private function isJabatanBlocked(?string $jabatan): bool
     {
@@ -3404,7 +3456,8 @@ class OperatorController extends BaseController
 
         // --- Dropdown dasar
         $guruList = $guruModel->select('id_guru, nama_lengkap, nip')
-            ->orderBy('nama_lengkap', 'ASC')->findAll();
+            ->orderBy('nama_lengkap', 'ASC')
+            ->findAll();
 
         // HANYA tahun ajaran AKTIF
         $tahunList = $taModel->select('id_tahun_ajaran, tahun, semester, is_active')
@@ -3422,8 +3475,7 @@ class OperatorController extends BaseController
         // --- Ambil ID TA aktif (jika ada)
         $idTaAktif = null;
         if (!empty($tahunList)) {
-            // karena sudah difilter aktif, cukup ambil yang pertama
-            $idTaAktif = (int)($tahunList[0]['id_tahun_ajaran'] ?? 0) ?: null;
+            $idTaAktif = (int) ($tahunList[0]['id_tahun_ajaran'] ?? 0) ?: null;
         }
 
         // --- Preselect & guard bila NIP diberikan
@@ -3434,31 +3486,33 @@ class OperatorController extends BaseController
 
         if (!empty($nipGuru)) {
             $guru = $guruModel->select('id_guru, jabatan, nama_lengkap, nip')
-                ->where('nip', (string)$nipGuru)->first();
+                ->where('nip', (string) $nipGuru)
+                ->first();
 
             if (!$guru) {
                 session()->setFlashdata('sweet_error', 'Guru dengan NIP ' . esc($nipGuru) . ' tidak ditemukan.');
                 return redirect()->to(base_url('operator/data-guru'));
             }
 
-            $idGuru = (int)$guru['id_guru'];
+            $idGuru = (int) $guru['id_guru'];
 
             // Blokir jabatan tertentu (opsional)
+            $jabatanLower = mb_strtolower(trim((string) ($guru['jabatan'] ?? '')), 'UTF-8');
             $blokir = in_array(
-                mb_strtolower(trim((string)($guru['jabatan'] ?? '')), 'UTF-8'),
+                $jabatanLower,
                 ['kepala sekolah', 'wakil kepala', 'operator', 'staff', 'staf'],
                 true
             );
+
             if ($blokir) {
                 session()->setFlashdata('sweet_error', 'Jabatan ini tidak diperbolehkan memiliki penugasan mapel.');
                 return redirect()->to(base_url('operator/data-guru'));
             }
 
             // Aturan wali kelas (boleh 1 kelas saja di TA aktif)
-            $isWali = (mb_strtolower(trim((string)($guru['jabatan'] ?? '')), 'UTF-8') === 'wali kelas');
+            $isWali = ($jabatanLower === 'wali kelas');
 
             if ($isWali && $idTaAktif) {
-                // cek apakah wali sudah punya kelas di TA aktif
                 $kelasAssigned = $gmModel->select('id_kelas')
                     ->where('id_guru', $idGuru)
                     ->where('id_tahun_ajaran', $idTaAktif)
@@ -3467,46 +3521,49 @@ class OperatorController extends BaseController
                     ->get()->getResultArray();
 
                 if (!empty($kelasAssigned)) {
-                    // kunci ke kelas yang sudah ada
-                    $lockedKls = (int)$kelasAssigned[0]['id_kelas'];
+                    $lockedKls = (int) $kelasAssigned[0]['id_kelas'];
 
-                    // batasi dropdown kelas
                     $kelasList = $kelasModel->select('id_kelas, nama_kelas, tingkat, jurusan')
-                        ->where('id_kelas', $lockedKls)->findAll();
+                        ->where('id_kelas', $lockedKls)
+                        ->findAll();
 
-                    $d_row['id_kelas']   = (string)$lockedKls;
+                    $d_row['id_kelas']   = (string) $lockedKls;
                     $d_row['lock_kelas'] = true;
                 } else {
-                    $d_row['lock_kelas'] = false; // boleh pilih satu (validasi saat simpan)
+                    $d_row['lock_kelas'] = false;
                 }
             }
 
-            // Preselect form
-            $d_row['id_guru'] = (string)$idGuru;
+            $d_row['id_guru'] = (string) $idGuru;
             if ($idTaAktif) {
-                $d_row['id_tahun_ajaran'] = (string)$idTaAktif;
+                $d_row['id_tahun_ajaran'] = (string) $idTaAktif;
             }
         }
 
-        // --- Filter mapel: hanya aktif & (kalau id_guru ada) belum dimiliki di TA aktif
-        if ($idGuru && $idTaAktif) {
-            $on = 'gm.id_mapel = tb_mapel.id_mapel AND gm.id_guru = ' . (int)$idGuru .
-                ' AND gm.id_tahun_ajaran = ' . (int)$idTaAktif;
-            $mapelList = $mapelModel
-                ->select('tb_mapel.id_mapel, tb_mapel.nama, tb_mapel.kode')
-                ->join('tb_guru_mapel gm', $on, 'left')
-                ->where('gm.id_mapel', null)
-                ->where('tb_mapel.is_active', 1)
-                ->orderBy('tb_mapel.nama', 'ASC')
-                ->findAll();
-        } else {
-            // tanpa id_guru atau tanpa TA aktif → hanya tampilkan mapel aktif
-            $mapelList = $mapelModel
-                ->select('id_mapel, nama, kode')
-                ->where('is_active', 1)
-                ->orderBy('nama', 'ASC')
-                ->findAll();
+        // =====================================================
+        // FILTER MAPEL: HANYA YANG BELUM PERNAH MUNCUL DI tb_guru_mapel
+        // (GLOBAL, TIDAK PEDULI GURU / TAHUN AJARAN)
+        // =====================================================
+
+        // ambil semua id_mapel yang sudah terpakai di tb_guru_mapel
+        $mapelTerpakai = $gmModel->select('id_mapel')
+            ->groupBy('id_mapel')
+            ->findColumn('id_mapel');
+
+        if (!is_array($mapelTerpakai)) {
+            $mapelTerpakai = [];
         }
+
+        $builderMapel = $mapelModel
+            ->select('id_mapel, nama, kode')
+            ->where('is_active', 1)
+            ->orderBy('nama', 'ASC');
+
+        if (!empty($mapelTerpakai)) {
+            $builderMapel->whereNotIn('id_mapel', $mapelTerpakai);
+        }
+
+        $mapelList = $builderMapel->findAll();
 
         // --- Kirim ke view
         return view('pages/operator/guru_mapel', [
@@ -3514,84 +3571,102 @@ class OperatorController extends BaseController
             'sub_judul'   => 'Tambah Guru Mapel',
             'nav_link'    => 'Tambah Guru Mapel',
             'guruList'    => $guruList,
-            'mapelList'   => $mapelList,
-            'tahunList'   => $tahunList, // hanya TA aktif
+            'mapelList'   => $mapelList,   // hanya mapel yang BELUM ada di tb_guru_mapel
+            'tahunList'   => $tahunList,
             'kelasList'   => $kelasList,
             'd_row'       => $d_row,
             'idTaAktif'   => $idTaAktif,
             'isWaliKelas' => $isWali,
         ]);
     }
-
-
-
     public function aksi_tambah_guru_mapel()
     {
         $req = $this->request;
 
-        // --- Validasi dasar (field tunggal) + pesan Indonesia
+        // --------------------------------------------------
+        // VALIDASI DASAR FORM
+        // --------------------------------------------------
         $rules = [
             'id_guru'         => 'required|is_natural_no_zero',
             'id_tahun_ajaran' => 'required|is_natural_no_zero',
-            'jam_per_minggu'  => 'required|is_natural', // boleh 0
-            // id_mapel & id_kelas divalidasi manual karena berbentuk array
+            'jam_per_minggu'  => 'required|is_natural',
         ];
+
         $messages = [
             'id_guru' => [
-                'required'            => 'Guru wajib dipilih.',
-                'is_natural_no_zero'  => 'Guru tidak valid.',
+                'required'           => 'Guru wajib dipilih.',
+                'is_natural_no_zero' => 'Guru tidak valid.',
             ],
             'id_tahun_ajaran' => [
-                'required'            => 'Tahun ajaran wajib dipilih.',
-                'is_natural_no_zero'  => 'Tahun ajaran tidak valid.',
+                'required'           => 'Tahun ajaran wajib dipilih.',
+                'is_natural_no_zero' => 'Tahun ajaran tidak valid.',
             ],
             'jam_per_minggu' => [
                 'required'   => 'Jam per minggu wajib diisi.',
                 'is_natural' => 'Jam per minggu harus berupa angka 0 atau lebih.',
             ],
         ];
-        if (! $this->validate($rules, $messages)) {
-            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+
+        if (!$this->validate($rules, $messages)) {
+            return redirect()->back()
+                ->withInput()
+                ->with('errors', $this->validator->getErrors());
         }
 
-        // --- Ambil data POST
-        $idGuru  = (int) $req->getPost('id_guru');
-        $idTa    = (int) $req->getPost('id_tahun_ajaran');
-        $jam     = (int) $req->getPost('jam_per_minggu');
-        $ket     = (string) $req->getPost('keterangan');
+        // --------------------------------------------------
+        // AMBIL DATA POST
+        // --------------------------------------------------
+        $idGuru = (int) $req->getPost('id_guru');
+        $idTa   = (int) $req->getPost('id_tahun_ajaran');
+        $jam    = (int) $req->getPost('jam_per_minggu');
+        $ket    = (string) $req->getPost('keterangan');
 
-        // Ambil array mapel & kelas (multi)
-        $mapelArr = $req->getPost('id_mapel'); // di form: name="id_mapel[]"
-        $kelasArr = $req->getPost('id_kelas'); // di form: name="id_kelas[]" (atau single -> string)
+        $mapelArr = $req->getPost('id_mapel');
+        $kelasArr = $req->getPost('id_kelas');
 
-        // Pastikan array
-        if (!is_array($mapelArr)) $mapelArr = ($mapelArr !== null && $mapelArr !== '') ? [$mapelArr] : [];
-        if (!is_array($kelasArr)) $kelasArr = ($kelasArr !== null && $kelasArr !== '') ? [$kelasArr] : [];
+        // Normalisasi ke array
+        if (!is_array($mapelArr)) {
+            $mapelArr = ($mapelArr !== null && $mapelArr !== '') ? [$mapelArr] : [];
+        }
+        if (!is_array($kelasArr)) {
+            $kelasArr = ($kelasArr !== null && $kelasArr !== '') ? [$kelasArr] : [];
+        }
 
-        // Normalisasi -> integer > 0 + dedup
+        // Helper normalisasi array integer & buang duplikat
         $normIntArray = static function (array $arr): array {
-            $arr = array_map(static function ($v) {
-                return (int)$v;
-            }, $arr);
+            $arr = array_map('intval', $arr);
             $arr = array_filter($arr, static fn($v) => $v > 0);
-            $arr = array_values(array_unique($arr));
-            return $arr;
+            return array_values(array_unique($arr));
         };
 
         $mapelIds = $normIntArray($mapelArr);
         $kelasIds = $normIntArray($kelasArr);
 
-        // Validasi manual awal
+        // --------------------------------------------------
+        // VALIDASI MANUAL (MAPEL & KELAS WAJIB ADA)
+        // --------------------------------------------------
         $manualErrors = [];
-        if (empty($mapelIds)) $manualErrors['id_mapel'] = 'Minimal pilih satu mata pelajaran.';
-        if (empty($kelasIds)) $manualErrors['id_kelas'] = 'Minimal pilih satu kelas.';
-        if (!empty($manualErrors)) {
-            return redirect()->back()->withInput()->with('errors', $manualErrors);
+
+        if (empty($mapelIds)) {
+            $manualErrors['id_mapel'] = 'Minimal pilih satu mata pelajaran.';
         }
 
-        // --- Cek jabatan guru
+        if (empty($kelasIds)) {
+            $manualErrors['id_kelas'] = 'Minimal pilih satu kelas.';
+        }
+
+        if (!empty($manualErrors)) {
+            return redirect()->back()
+                ->withInput()
+                ->with('errors', $manualErrors);
+        }
+
+        // --------------------------------------------------
+        // CEK GURU & JABATAN
+        // --------------------------------------------------
         $guruModel = new \App\Models\ModelGuru();
-        $guru = $guruModel->select('id_guru, jabatan, nip, nama_lengkap')
+
+        $guru = $guruModel->select('id_guru, jabatan, nama_lengkap')
             ->where('id_guru', $idGuru)
             ->first();
 
@@ -3600,98 +3675,87 @@ class OperatorController extends BaseController
             return redirect()->to(base_url('operator/data-guru'));
         }
 
-        $jabatan = mb_strtolower(trim((string)($guru['jabatan'] ?? '')), 'UTF-8');
+        $jabatan = strtolower(trim($guru['jabatan']));
 
-        // Blokir jabatan tertentu
-        $blokir = ['kepala sekolah', 'wakil kepala', 'operator', 'staff', 'staf'];
-        if (in_array($jabatan, $blokir, true)) {
-            session()->setFlashdata('sweet_error', 'Jabatan ini tidak diperbolehkan memiliki penugasan mapel.');
+        // Cegah Kepala Sekolah punya penugasan mapel
+        if ($jabatan === 'kepala sekolah') {
+            session()->setFlashdata(
+                'sweet_error',
+                'Kepala Sekolah tidak diperbolehkan memiliki penugasan mapel.'
+            );
             return redirect()->to(base_url('operator/data-guru'));
         }
 
-        // --- Model penugasan
+        // --------------------------------------------------
+        // MODEL PENUGASAN & DATA EXISTING
+        // --------------------------------------------------
         $gmModel = new \App\Models\GuruMatpel();
 
-        // Ambil penugasan eksisting di TAHUN AJARAN yang sama (agar aturan berlaku per-TA)
-        $existingMapelIds = $gmModel->select('id_mapel')
-            ->where('id_guru', $idGuru)
+        // Semua penugasan guru ini di TA yang sama
+        $existing = $gmModel->where('id_guru', $idGuru)
             ->where('id_tahun_ajaran', $idTa)
-            ->groupBy('id_mapel')
-            ->findColumn('id_mapel') ?? [];
+            ->findAll();
 
-        $existingKelasIds = $gmModel->select('id_kelas')
-            ->where('id_guru', $idGuru)
-            ->where('id_tahun_ajaran', $idTa)
-            ->groupBy('id_kelas')
-            ->findColumn('id_kelas') ?? [];
+        $existingMapelIds = array_column($existing, 'id_mapel');
+        $existingPairs    = array_map(
+            static fn($r) => $r['id_mapel'] . '-' . $r['id_kelas'],
+            $existing
+        );
 
-        // ============== ATURAN SPESIFIK PER JABATAN ==============
-        // 1) GURU: hanya 1 mapel, kelas boleh banyak
-        if ($jabatan === 'guru') {
-            // a) Saat submit tidak boleh pilih > 1 mapel
-            if (count($mapelIds) > 1) {
-                return redirect()->back()->withInput()->with('errors', [
+        // ==================================================
+        // LOGIKA FINAL: SATU GURU SATU MAPEL PER TAHUN AJARAN
+        // (BOLEH BANYAK KELAS, TANPA DUPLIKASI MAPEL+KELAS)
+        // ==================================================
+
+        // 1. Hanya boleh pilih 1 mapel di form
+        if (count($mapelIds) > 1) {
+            return redirect()->back()
+                ->withInput()
+                ->with('errors', [
                     'id_mapel' => 'Guru hanya diperbolehkan memilih satu mata pelajaran.',
                 ]);
-            }
-            // b) Jika sudah punya mapel di TA ini, tidak boleh menambah mapel berbeda
-            if (!empty($existingMapelIds)) {
-                $mapelBaru = $mapelIds[0]; // sudah pasti 1 mapel dari poin (a)
-                // Jika mapel yang diajukan berbeda dengan mapel yang sudah ada → tolak
-                $distinctTotal = array_values(array_unique(array_merge($existingMapelIds, [$mapelBaru])));
-                if (count($distinctTotal) > 1) {
-                    session()->setFlashdata('sweet_error', 'Guru ini sudah memiliki mata pelajaran di tahun ajaran tersebut. Anda tidak dapat menambahkan mapel lain, hanya menambah kelas untuk mapel yang sama.');
-                    return redirect()->back()->withInput();
-                }
-            }
-            // NOTE: kelas boleh banyak (baik baru maupun menambah dari yang ada)
         }
 
-        // 2) WALI KELAS: hanya 1 kelas, mapel boleh banyak
-        if ($jabatan === 'wali kelas') {
-            // a) Saat submit tidak boleh pilih > 1 kelas
-            if (count($kelasIds) > 1) {
-                return redirect()->back()->withInput()->with('errors', [
-                    'id_kelas' => 'Wali Kelas hanya diperbolehkan memilih satu kelas.',
-                ]);
+        $mapelBaru = $mapelIds[0];
+
+        // 2. Kalau sudah punya mapel di TA yang sama → tidak boleh beda mapel
+        if (!empty($existingMapelIds)) {
+            $distinct = array_unique(array_merge($existingMapelIds, [$mapelBaru]));
+            if (count($distinct) > 1) {
+                session()->setFlashdata(
+                    'sweet_error',
+                    'Guru ini sudah memiliki mapel berbeda di tahun ajaran tersebut. ' .
+                        'Tidak dapat menambah mapel lain, hanya boleh menambah kelas.'
+                );
+                return redirect()->back()->withInput();
             }
-            // b) Jika sudah punya kelas di TA ini, tidak boleh menambah kelas berbeda
-            if (!empty($existingKelasIds)) {
-                $kelasBaru = $kelasIds[0]; // karena wajib 1 kelas
-                $distinctTotal = array_values(array_unique(array_merge($existingKelasIds, [$kelasBaru])));
-                if (count($distinctTotal) > 1) {
-                    session()->setFlashdata('sweet_error', 'Wali Kelas ini sudah terikat pada satu kelas di tahun ajaran tersebut. Anda tidak dapat menambahkan kelas lain, hanya menambah mata pelajaran pada kelas yang sama.');
-                    return redirect()->back()->withInput();
-                }
-            }
-            // NOTE: mapel boleh banyak (baik baru maupun menambah dari yang ada)
         }
 
-        // --- Transaksi Insert (loop: setiap MAPEL x setiap KELAS)
+        // 3. Cegah kombinasi mapel+kelas yang sudah ada (duplikat)
+        foreach ($kelasIds as $idKelas) {
+            $pair = $mapelBaru . '-' . $idKelas;
+            if (in_array($pair, $existingPairs, true)) {
+                session()->setFlashdata(
+                    'sweet_error',
+                    'Mapel dan kelas yang sama sudah ada, tidak boleh duplikat.'
+                );
+                return redirect()->back()->withInput();
+            }
+        }
+
+        // --------------------------------------------------
+        // SIMPAN DATA BARU DENGAN TRANSAKSI
+        // --------------------------------------------------
         $db = \Config\Database::connect();
-        $db->transException(true)->transStart();
+        $db->transStart();
 
         $inserted = 0;
-        $skipped  = 0;
 
-        foreach ($mapelIds as $idMapel) {
+        try {
             foreach ($kelasIds as $idKelas) {
-                // Cek duplikat kombinasi
-                $exists = $gmModel->where([
-                    'id_guru'         => $idGuru,
-                    'id_mapel'        => $idMapel,
-                    'id_tahun_ajaran' => $idTa,
-                    'id_kelas'        => $idKelas,
-                ])->countAllResults(true) > 0;
-
-                if ($exists) {
-                    $skipped++;
-                    continue;
-                }
-
                 $gmModel->insert([
                     'id_guru'         => $idGuru,
-                    'id_mapel'        => $idMapel,
+                    'id_mapel'        => $mapelBaru,
                     'id_tahun_ajaran' => $idTa,
                     'id_kelas'        => $idKelas,
                     'jam_per_minggu'  => $jam,
@@ -3699,17 +3763,34 @@ class OperatorController extends BaseController
                 ]);
                 $inserted++;
             }
+        } catch (\Throwable $e) {
+            // Kalau ada error query, paksa rollback
+            $db->transRollback();
+            log_message('error', 'Gagal insert guru_mapel: {error}', ['error' => $e->getMessage()]);
+            session()->setFlashdata('sweet_error', 'Terjadi kesalahan saat menyimpan data penugasan.');
+            return redirect()->back()->withInput();
         }
 
         $db->transComplete();
 
-        // --- Feedback
+        if ($db->transStatus() === false) {
+            session()->setFlashdata('sweet_error', 'Transaksi database gagal, data tidak tersimpan.');
+            return redirect()->back()->withInput();
+        }
+
+        // --------------------------------------------------
+        // FEEDBACK KE USER
+        // --------------------------------------------------
         if ($inserted > 0) {
-            $msg = "Berhasil menambahkan {$inserted} penugasan.";
-            if ($skipped > 0) $msg .= " ({$skipped} data duplikat dilewati)";
-            session()->setFlashdata('sweet_success', $msg);
+            session()->setFlashdata(
+                'sweet_success',
+                "Berhasil menambahkan {$inserted} penugasan guru."
+            );
         } else {
-            session()->setFlashdata('sweet_warning', "Tidak ada penugasan baru. {$skipped} data duplikat dilewati.");
+            session()->setFlashdata(
+                'sweet_warning',
+                'Tidak ada data yang ditambahkan.'
+            );
         }
 
         return redirect()->to(base_url('operator/data-guru'));
@@ -3998,19 +4079,27 @@ class OperatorController extends BaseController
         $q   = trim((string)($req->getGet('q') ?? ''));
 
         $builder = $this->ModelKelas
-            ->select('id_kelas, nama_kelas, tingkat, jurusan') // sesuaikan kolom yang ada
-            ->orderBy('tingkat', 'ASC')
-            ->orderBy('nama_kelas', 'ASC');
+            ->select('
+            tb_kelas.id_kelas,
+            tb_kelas.nama_kelas,
+            tb_kelas.tingkat,
+            tb_kelas.jurusan,
+            tb_guru.nama_lengkap AS wali_nama,
+            tb_guru.jabatan AS wali_jabatan
+        ')
+            ->join('tb_guru', 'tb_guru.id_guru = tb_kelas.id_walikelas', 'left')
+            ->orderBy('tb_kelas.tingkat', 'ASC')
+            ->orderBy('tb_kelas.nama_kelas', 'ASC');
 
+        // 🔍 Fitur pencarian
         if ($q !== '') {
-            // setiap kata harus match di salah satu kolom (AND antar-kata, OR antar-kolom)
             $terms = preg_split('/\s+/', $q, -1, PREG_SPLIT_NO_EMPTY);
             foreach ($terms as $t) {
                 $builder->groupStart()
-                    ->like('id_kelas', $t)
-                    ->orLike('nama_kelas', $t)
-                    ->orLike('tingkat', $t)
-                    ->orLike('jurusan', $t)
+                    ->like('tb_kelas.nama_kelas', $t)
+                    ->orLike('tb_kelas.tingkat', $t)
+                    ->orLike('tb_kelas.jurusan', $t)
+                    ->orLike('tb_guru.nama_lengkap', $t)
                     ->groupEnd();
             }
         }
@@ -4018,23 +4107,37 @@ class OperatorController extends BaseController
         $data_kelas = $builder->findAll();
 
         return view('pages/operator/data_kelas', [
-            'title'     => 'Data Kelas | SDN Talun 2 Kota Serang',
+            'title'     => 'Data Kelas | SMP PGRI',
             'sub_judul' => 'Data Kelas',
             'nav_link'  => 'Data Kelas',
             'd_kelas'   => $data_kelas,
-            'q'         => $q,  // biar nilai input tetap terisi
+            'q'         => $q,
         ]);
     }
 
+
     public function page_tambah_kelas()
     {
+        $guruModel = new \App\Models\ModelGuru();
+
+        // Ambil semua guru aktif
+        $guruList = $guruModel
+            ->where('status_active', 1)
+            ->whereIn('jabatan', ['Wali Kelas']) // optional filter
+            ->orderBy('nama_lengkap', 'ASC')
+            ->findAll();
+
         $data = [
             'title'      => 'Tambah Kelas | SDN Talun 2 Kota Serang',
-            'sub_judul' => 'Tambah Kelas',
-            'nav_link' => 'Tambah Kelas'
+            'sub_judul'  => 'Tambah Kelas',
+            'nav_link'   => 'Tambah Kelas',
+            'guruList'   => $guruList, // kirim ke view
         ];
+
         return view('pages/operator/tambah_kelas', $data);
     }
+
+
     // Controller: Operator/KelasController.php (atau OperatorController.php)
 
     public function aksi_insert_kelas()
@@ -4058,7 +4161,7 @@ class OperatorController extends BaseController
             ],
             'tingkat' => [
                 'label'  => 'Tingkat',
-                'rules'  => 'required|in_list[1,2,3,4,5,6]',
+                'rules'  => 'required|in_list[7,8,9]',
                 'errors' => [
                     'required' => '{field} wajib dipilih.',
                     'in_list'  => '{field} tidak valid.'
@@ -4143,7 +4246,7 @@ class OperatorController extends BaseController
         // Validasi
         $rules = [
             'nama_kelas' => 'required|min_length[1]|max_length[50]',
-            'tingkat'    => 'required|in_list[1,2,3,4,5,6]',
+            'tingkat'    => 'required|in_list[7,8,9]',
             'jurusan'    => 'permit_empty|max_length[50]',
         ];
         if (! $this->validate($rules)) {
@@ -4408,22 +4511,13 @@ class OperatorController extends BaseController
                 ->findAll();
         }
 
-        // Tahun ajaran: HANYA yang aktif
+        // Tahun ajaran: tampilkan SEMUA (aktif maupun nonaktif)
         $d_tahun = $taModel
             ->select('id_tahun_ajaran, tahun, semester, is_active')
-            ->where('is_active', 1)
+            ->orderBy('is_active', 'DESC') // aktif dulu
             ->orderBy('tahun', 'DESC')
             ->orderBy('semester', 'ASC')
             ->findAll();
-
-        // Fallback opsional: jika tidak ada yang aktif, tampilkan semua supaya form tetap bisa dipakai
-        if (empty($d_tahun)) {
-            $d_tahun = $taModel
-                ->select('id_tahun_ajaran, tahun, semester, is_active')
-                ->orderBy('tahun', 'DESC')
-                ->orderBy('semester', 'ASC')
-                ->findAll();
-        }
 
         $data = [
             'title'         => 'Tambah Data Siswa | SDN Talun 2 Kota Serang',
@@ -4441,6 +4535,8 @@ class OperatorController extends BaseController
 
         return view('pages/operator/tambah_siswa_laporan', $data);
     }
+
+
     public function aksi_laporan_data_siswa()
     {
 
@@ -4662,186 +4758,110 @@ class OperatorController extends BaseController
         return redirect()->back()->with('sweet_success', 'Laporan siswa berhasil dihapus.');
     }
 
+    // Controller
+
     public function page_laporan_guru()
     {
-        $req    = $this->request;
-        $q      = trim((string)($req->getGet('q') ?? ''));
-        $idTA   = trim((string)($req->getGet('tahunajaran') ?? ''));
-        $gender = trim((string)($req->getGet('gender') ?? ''));
+        $req = $this->request;
 
-        // Dropdown Tahun Ajaran
-        $listTA = $this->TahunAjaran
-            ->orderBy('tahun', 'DESC')
-            ->orderBy('semester', 'DESC')
+        $q          = trim((string)($req->getGet('q') ?? ''));
+        $gender     = trim((string)($req->getGet('gender') ?? ''));
+        $tahunMasuk = trim((string)($req->getGet('tahunmasuk') ?? ''));
+
+        $guruTahunan = new \App\Models\GuruTahunanModel();
+        $db          = \Config\Database::connect();
+
+        // === Dropdown: Ambil DISTINCT tahun masuk ===
+        $listTahunMasuk = $guruTahunan->select("DISTINCT YEAR(tanggal_masuk) AS tahun_masuk", false)
+            ->where("tanggal_masuk IS NOT NULL AND tanggal_masuk != '0000-00-00'")
+            ->orderBy("tahun_masuk", "DESC")
             ->findAll();
 
-        // Normalisasi tanggal dari gt (DATE/DATETIME -> NULL jika zero-date/empty)
-        $exprMasuk = "
-        NULLIF(
-            NULLIF(NULLIF(gt.tanggal_masuk, ''), '0000-00-00'),
-            '0000-00-00 00:00:00'
-        )
-    ";
-        $exprKeluar = "
-        NULLIF(
-            NULLIF(NULLIF(gt.tanggal_keluar, ''), '0000-00-00'),
-            '0000-00-00 00:00:00'
-        )
-    ";
+        // === Subquery: Ambil data terbaru per guru ===
+        $sub = $db->table('tb_guru_tahun gt')
+            ->select("
+            gt.id_guru_tahun,
+            gt.guru_id,
+            gt.tahun_ngajar,
+            gt.status,
+            gt.tanggal_masuk,
+            gt.tanggal_keluar,
+            ROW_NUMBER() OVER (
+                PARTITION BY gt.guru_id
+                ORDER BY gt.tanggal_masuk DESC
+            ) AS rn
+        ", false);
 
-        // === MODE A: Ada filter Tahun Ajaran -> tampil per-TA (tidak dedupe)
-        if ($idTA !== '' && ctype_digit($idTA)) {
-            $builder = $this->GuruTahunanModel
-                ->select("
-                gt.id_guru_tahun,
-                gt.guru_id,
-                gt.tahun_ajaran_id,
-                gt.status,
-
-                DATE_FORMAT({$exprMasuk},  '%Y-%m-%d') AS tanggal_masuk_all,
-                DATE_FORMAT({$exprKeluar}, '%Y-%m-%d') AS tanggal_keluar_all,
-
-                gt.tanggal_masuk   AS t_masuk_gt,
-                gt.tanggal_keluar  AS t_keluar_gt,
-
-                g.id_guru,
-                g.nip,
-                g.nama_lengkap,
-                g.jenis_kelamin,
-                g.status_active AS guru_active,
-
-                u.username AS user_name,
-                u.is_active AS user_active,
-
-                ta.tahun    AS tahun_ajaran,
-                ta.semester AS semester,
-                ta.is_active AS ta_active
-            ", false)
-                ->from('tb_guru_tahun gt')
-                ->join('tb_guru g', 'g.id_guru = gt.guru_id', 'left')
-                ->join('tb_users u', 'u.id_user = g.user_id', 'left')
-                ->join('tb_tahun_ajaran ta', 'ta.id_tahun_ajaran = gt.tahun_ajaran_id', 'left')
-                ->where('gt.tahun_ajaran_id', (int)$idTA);
-
-            if ($q !== '') {
-                $builder->groupStart()
-                    ->like('g.nama_lengkap', $q)
-                    ->orLike('g.nip', $q)
-                    ->groupEnd();
-            }
-            if (in_array($gender, ['L', 'P'], true)) {
-                $builder->where('g.jenis_kelamin', $gender);
-            }
-
-            $rows = $builder
-                ->orderBy('g.nama_lengkap', 'ASC')
-                ->orderBy("{$exprMasuk} IS NULL", 'ASC', false)
-                ->orderBy($exprMasuk, 'ASC', false)
-                ->findAll();
-
-            // === MODE B: Tanpa filter Tahun Ajaran -> dedupe: ambil TA paling baru per guru
-        } else {
-            $db = \Config\Database::connect();
-
-            // Subquery: beri ranking per guru (TA paling baru = rn=1)
-            $sub = $db->table('tb_guru_tahun gt')
-                ->select("
-                gt.id_guru_tahun,
-                gt.guru_id,
-                gt.tahun_ajaran_id,
-                gt.status,
-                gt.tanggal_masuk,
-                gt.tanggal_keluar,
-                ta.tahun,
-                ta.semester,
-                ROW_NUMBER() OVER (
-                    PARTITION BY gt.guru_id
-                    ORDER BY ta.tahun DESC, ta.semester DESC
-                ) AS rn
-            ", false)
-                ->join('tb_tahun_ajaran ta', 'ta.id_tahun_ajaran = gt.tahun_ajaran_id', 'left');
-
-            $subSql = $sub->getCompiledSelect(false); // keep aliases as-is
-
-            // Bungkus subquery sebagai e (enrol_terbaru)
-            $builder = $db->table("({$subSql}) e")
-                ->select("
-                e.id_guru_tahun,
-                e.guru_id,
-                e.tahun_ajaran_id,
-                e.status,
-
-                DATE_FORMAT(
-                    NULLIF(NULLIF(NULLIF(e.tanggal_masuk, ''), '0000-00-00'), '0000-00-00 00:00:00'),
-                    '%Y-%m-%d'
-                ) AS tanggal_masuk_all,
-                DATE_FORMAT(
-                    NULLIF(NULLIF(NULLIF(e.tanggal_keluar, ''), '0000-00-00'), '0000-00-00 00:00:00'),
-                    '%Y-%m-%d'
-                ) AS tanggal_keluar_all,
-
-                e.tanggal_masuk  AS t_masuk_gt,
-                e.tanggal_keluar AS t_keluar_gt,
-
-                g.id_guru,
-                g.nip,
-                g.nama_lengkap,
-                g.jenis_kelamin,
-                g.status_active AS guru_active,
-
-                u.username AS user_name,
-                u.is_active AS user_active,
-
-                ta.tahun    AS tahun_ajaran,
-                ta.semester AS semester,
-                ta.is_active AS ta_active
-            ", false)
-                ->join('tb_guru g', 'g.id_guru = e.guru_id', 'left')
-                ->join('tb_users u', 'u.id_user = g.user_id', 'left')
-                ->join('tb_tahun_ajaran ta', 'ta.id_tahun_ajaran = e.tahun_ajaran_id', 'left')
-                ->where('e.rn', 1); // <-- ambil satu baris terbaru per guru
-
-            if ($q !== '') {
-                $builder->groupStart()
-                    ->like('g.nama_lengkap', $q)
-                    ->orLike('g.nip', $q)
-                    ->groupEnd();
-            }
-            if (in_array($gender, ['L', 'P'], true)) {
-                $builder->where('g.jenis_kelamin', $gender);
-            }
-
-            $rows = $builder
-                ->orderBy('g.nama_lengkap', 'ASC')
-                ->orderBy("tanggal_masuk_all IS NULL", 'ASC', false)
-                ->orderBy('tanggal_masuk_all', 'ASC', false)
-                ->get()->getResultArray();
+        // Filter jika ada tahun masuk
+        if ($tahunMasuk !== '') {
+            $sub->where("YEAR(gt.tanggal_masuk)", $tahunMasuk);
         }
 
-        // Ringkasan
+        $subSql = $sub->getCompiledSelect(false);
+
+        // === Ambil data utama ===
+        $builder = $db->table("({$subSql}) latest")
+            ->select("
+            latest.id_guru_tahun,
+            latest.guru_id,
+            latest.tahun_ngajar,
+            latest.status,
+            latest.tanggal_masuk,
+            latest.tanggal_keluar,
+            g.id_guru,
+            g.nip,
+            g.nama_lengkap,
+            g.jenis_kelamin,
+            g.status_active AS guru_active,
+            u.username AS user_name,
+            u.is_active AS user_active
+        ", false)
+            ->join('tb_guru g', 'g.id_guru = latest.guru_id', 'left')
+            ->join('tb_users u', 'u.id_user = g.user_id', 'left')
+            ->where('latest.rn', 1);
+
+        // Filter pencarian
+        if ($q !== '') {
+            $builder->groupStart()
+                ->like('g.nama_lengkap', $q)
+                ->orLike('g.nip', $q)
+                ->groupEnd();
+        }
+
+        // Filter gender
+        if (in_array($gender, ['L', 'P'], true)) {
+            $builder->where('g.jenis_kelamin', $gender);
+        }
+
+        // === Ambil hasil unik per guru ===
+        $rows = $builder->orderBy('g.nama_lengkap', 'ASC')->get()->getResultArray();
+
+        // === Ringkasan ===
         $GuruAktif = $GuruNonAktif = $EnrolAktif = $EnrolNonAktif = 0;
         foreach ($rows as $r) {
             if ((int)($r['guru_active'] ?? 0) === 1) $GuruAktif++;
             else $GuruNonAktif++;
+
             $st = strtolower((string)($r['status'] ?? ''));
             if (in_array($st, ['1', 'aktif', 'active', 'ya', 'true'], true)) $EnrolAktif++;
             else $EnrolNonAktif++;
         }
 
+        // === View ===
         return view('pages/operator/laporan_data_guru', [
-            'title'          => 'Laporan Data Guru | SDN Talun 2 Kota Serang',
-            'sub_judul'      => 'Laporan Data Guru',
-            'nav_link'       => 'Laporan Data Guru',
-            'd_guru'         => $rows,
-            'q'              => $q,
-            'tahunajaran'    => $idTA,
-            'gender'         => $gender,
-            'listTA'         => $listTA,
-            'GuruAktif'      => $GuruAktif,
-            'GuruNonAktif'   => $GuruNonAktif,
-            'EnrolAktif'     => $EnrolAktif,
-            'EnrolNonAktif'  => $EnrolNonAktif,
-            'totalGuru'      => count($rows),
+            'title'         => 'Laporan Data Guru | SDN Talun 2 Kota Serang',
+            'sub_judul'     => 'Laporan Data Guru',
+            'nav_link'      => 'Laporan Data Guru',
+            'd_guru'        => $rows,
+            'q'             => $q,
+            'gender'        => $gender,
+            'tahunmasuk'    => $tahunMasuk,
+            'listTA'        => $listTahunMasuk,
+            'GuruAktif'     => $GuruAktif,
+            'GuruNonAktif'  => $GuruNonAktif,
+            'EnrolAktif'    => $EnrolAktif,
+            'EnrolNonAktif' => $EnrolNonAktif,
+            'totalGuru'     => count($rows),
         ]);
     }
 
@@ -4916,7 +4936,7 @@ class OperatorController extends BaseController
         $d_tahun = $taAktif ? [$taAktif] : [];
 
         $data = [
-            'title'         => 'Tambah Data Guru | SDN Talun 2 Kota Serang',
+            'title'         => 'Tambah Data Guru | SMP PGRI',
             'sub_judul'     => 'Laporan Data Guru',
             'nav_link'      => 'Laporan Data Guru',
             'd_guru'        => $d_guru,
@@ -4940,27 +4960,24 @@ class OperatorController extends BaseController
     public function aksi_laporan_data_guru()
     {
         $req       = $this->request;
-        $guruModel = new \App\Models\ModelGuru();          // id_guru (PK), nip, nama_lengkap, ...
-        $taModel   = new \App\Models\TahunAjaranModel();   // id_tahun_ajaran, tahun, semester, is_active
-        $gtModel   = new \App\Models\GuruTahunanModel();   // id_guru_tahun, guru_id, tahun_ajaran_id, status, tanggal_masuk, tanggal_keluar
+        $guruModel = new \App\Models\ModelGuru();
+        $gtModel   = new \App\Models\GuruTahunanModel();
 
         // ========= 1) RULES & MESSAGES =========
         $rules = [
-            'guru_id'         => 'required|is_natural_no_zero',
-            'tahun_ajaran_id' => 'required|is_natural_no_zero',
-            'status'          => 'required|in_list[aktif,nonaktif]',
-            'tanggal_masuk'   => 'required|valid_date[Y-m-d]',
-            'tanggal_keluar'  => 'permit_empty|valid_date[Y-m-d]',
-            // nip_lock optional (sent when page opened via NIP)
+            'guru_id'       => 'required|is_natural_no_zero',
+            'tahun_ngajar'  => 'required',
+            'status'        => 'required|in_list[aktif,nonaktif]',
+            'tanggal_masuk' => 'required|valid_date[Y-m-d]',
+            'tanggal_keluar' => 'permit_empty|valid_date[Y-m-d]',
         ];
         $messages = [
             'guru_id' => [
-                'required'           => 'Guru wajib dipilih.',
+                'required' => 'Guru wajib dipilih.',
                 'is_natural_no_zero' => 'Guru tidak valid.',
             ],
-            'tahun_ajaran_id' => [
-                'required'           => 'Tahun ajaran wajib dipilih.',
-                'is_natural_no_zero' => 'Tahun ajaran tidak valid.',
+            'tahun_ngajar' => [
+                'required' => 'Tahun ajaran wajib dipilih.',
             ],
             'status' => [
                 'required' => 'Status wajib dipilih.',
@@ -4981,12 +4998,12 @@ class OperatorController extends BaseController
         }
 
         // ========= 2) INPUT =========
-        $guruId    = (int) $req->getPost('guru_id');
-        $taId      = (int) $req->getPost('tahun_ajaran_id');
-        $status    = (string) $req->getPost('status');            // aktif | nonaktif
-        $tglMasuk  = (string) $req->getPost('tanggal_masuk');     // YYYY-MM-DD
-        $tglKeluar = trim((string) $req->getPost('tanggal_keluar'));
-        $nipLock   = trim((string) $req->getPost('nip_lock'));    // optional
+        $guruId      = (int) $req->getPost('guru_id');
+        $tahunNgajar = (string) $req->getPost('tahun_ngajar');
+        $status      = (string) $req->getPost('status');
+        $tglMasuk    = (string) $req->getPost('tanggal_masuk');
+        $tglKeluar   = trim((string) $req->getPost('tanggal_keluar'));
+        $nipLock     = trim((string) $req->getPost('nip_lock'));
 
         // ========= 3) GUARD nip_lock (jika ada) =========
         if ($nipLock !== '') {
@@ -5010,55 +5027,43 @@ class OperatorController extends BaseController
                 'guru_id' => 'Guru tidak ditemukan.',
             ]);
         }
-        $taRow = $taModel->select('id_tahun_ajaran, is_active')->where('id_tahun_ajaran', $taId)->first();
-        if (! $taRow) {
-            return redirect()->back()->withInput()->with('sweet_errors', [
-                'tahun_ajaran_id' => 'Tahun ajaran tidak ditemukan.',
-            ]);
-        }
 
         // ========= 5) LOGIKA STATUS & TANGGAL =========
         $logicErrors = [];
-
-        // a) Status AKTIF → tanggal_keluar harus kosong
         if ($status === 'aktif' && $tglKeluar !== '') {
             $logicErrors['tanggal_keluar'] = 'Untuk status AKTIF, tanggal keluar harus dikosongkan.';
         }
-        // b) Status NONAKTIF → tanggal_keluar wajib
         if ($status === 'nonaktif' && $tglKeluar === '') {
             $logicErrors['tanggal_keluar'] = 'Untuk status NONAKTIF, tanggal keluar wajib diisi.';
         }
-        // c) Urutan tanggal: keluar ≥ masuk
         if ($tglKeluar !== '' && $tglMasuk !== '' && $tglKeluar < $tglMasuk) {
             $logicErrors['tanggal_keluar'] = 'Tanggal keluar tidak boleh lebih awal dari tanggal masuk.';
         }
-
         if (! empty($logicErrors)) {
             return redirect()->back()->withInput()->with('errors', $logicErrors);
         }
 
-        // ========= 6) ANTI-DUPLIKASI (guru_id × tahun_ajaran_id) =========
+        // ========= 6) CEK DUPLIKASI GURU_ID + TAHUN_NGAJAR =========
         $dupe = $gtModel->select('id_guru_tahun')
             ->where('guru_id', $guruId)
-            ->where('tahun_ajaran_id', $taId)
-            ->limit(1)
+            ->where('tahun_ngajar', $tahunNgajar)
             ->first();
 
         if ($dupe) {
             return redirect()->back()->withInput()->with('sweet_errors', [
-                'tahun_ajaran_id' => 'Laporan untuk guru & tahun ajaran tersebut sudah ada.',
+                'guru_id' => 'Laporan untuk guru ini pada tahun ajaran tersebut sudah ada. Tidak boleh ditambahkan lagi.',
             ]);
         }
 
         // ========= 7) SIMPAN =========
         try {
             $gtModel->insert([
-                'guru_id'         => $guruId,
-                'tahun_ajaran_id' => $taId,
-                'status'          => $status,                               // aktif | nonaktif
-                'tanggal_masuk'   => $tglMasuk,
-                'tanggal_keluar'  => ($tglKeluar !== '' ? $tglKeluar : null),
-                'created_at'      => date('Y-m-d H:i:s'),
+                'guru_id'       => $guruId,
+                'tahun_ngajar'  => $tahunNgajar,
+                'status'        => $status,
+                'tanggal_masuk' => $tglMasuk,
+                'tanggal_keluar' => ($tglKeluar !== '' ? $tglKeluar : null),
+                'created_at'    => date('Y-m-d H:i:s'),
             ]);
         } catch (\Throwable $e) {
             return redirect()->back()->withInput()->with('sweet_errors', [
@@ -5070,6 +5075,8 @@ class OperatorController extends BaseController
         return redirect()->to(site_url('operator/data-guru'))
             ->with('sweet_success', 'Laporan guru berhasil ditambahkan.');
     }
+
+
     public function aksi_delete_laporan_guru($param = null)
     {
         $req       = $this->request;
@@ -5429,11 +5436,12 @@ class OperatorController extends BaseController
 
         // Tahun Ajaran (hanya aktif)
         $taModel = new \App\Models\TahunAjaranModel();
-        $optTA   = $taModel->select('id_tahun_ajaran, tahun, semester')
-            ->where('is_active', 1)
+        $optTA = $taModel->select('id_tahun_ajaran, tahun, semester, is_active')
             ->orderBy('tahun', 'DESC')
             ->orderBy('semester', 'ASC')
-            ->findAll(200);
+            ->findAll();
+
+
 
         // Mapel
         $mapelModel = new \App\Models\ModelMatPel();

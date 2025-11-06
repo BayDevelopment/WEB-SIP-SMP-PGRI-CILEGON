@@ -20,14 +20,12 @@ class GuruTahunanMigration extends Migration
                 'constraint' => 11,
                 'unsigned'   => true,
             ],
-            'tahun_ajaran_id' => [
-                'type'       => 'INT',
-                'constraint' => 11,
-                'unsigned'   => true,
+            'tahun_ngajar' => [   // ganti dari tahun_ajaran_id
+                'type'       => 'VARCHAR',
+                'constraint' => 9, // misal format '2025/2026' max 9 karakter
             ],
             'status' => [
                 'type'       => 'ENUM',
-                // silakan sesuaikan set status sesuai kebutuhan
                 'constraint' => ['aktif', 'nonaktif'],
                 'default'    => 'aktif',
             ],
@@ -51,13 +49,12 @@ class GuruTahunanMigration extends Migration
 
         $this->forge->addKey('id_guru_tahun', true);
         $this->forge->addKey('guru_id');
-        $this->forge->addKey('tahun_ajaran_id');
+        $this->forge->addKey('tahun_ngajar');
         // Satu baris per guru per tahun ajaran
-        $this->forge->addUniqueKey(['guru_id', 'tahun_ajaran_id']);
+        $this->forge->addUniqueKey(['guru_id', 'tahun_ngajar']);
 
-        // FK sesuaikan nama tabel/PK master guru & tahun ajaran
+        // FK hanya untuk guru karena tahun_ngajar sekarang string
         $this->forge->addForeignKey('guru_id', 'tb_guru', 'id_guru', 'CASCADE', 'CASCADE');
-        $this->forge->addForeignKey('tahun_ajaran_id', 'tb_tahun_ajaran', 'id_tahun_ajaran', 'RESTRICT', 'CASCADE');
 
         $this->forge->createTable('tb_guru_tahun', true);
     }

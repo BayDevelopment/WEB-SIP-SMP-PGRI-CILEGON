@@ -234,7 +234,7 @@ $nip = urlencode((string)($d_guru['nip'] ?? ''));
                     <!-- Jabatan -->
                     <div class="col-md-6">
                         <label for="jabatan" class="form-label">Jabatan</label>
-                        <?php $opsiJabatan = ['Kepala Sekolah', 'Wakil Kepala', 'Guru', 'Wali Kelas', 'Operator', 'Staff'];
+                        <?php $opsiJabatan = ['Kepala Sekolah', 'Guru Mapel', 'Wali Kelas'];
                         $jabatanOld = old('jabatan', $d_guru['jabatan'] ?? ''); ?>
                         <select class="form-select<?= $hasErr('jabatan') ? ' is-invalid' : '' ?>"
                             name="jabatan" id="jabatan" aria-describedby="jabatanFeedback">

@@ -150,36 +150,47 @@
                         <?php endif; ?>
                     </div>
 
-                    <!-- Tahun Ajaran -->
+                    <?php
+                    $tahunMulai    = 1997;
+                    $tahunSekarang = date('Y');
+
+                    $hasErr = function ($field) {
+                        return session()->getFlashdata('errors')[$field] ?? false;
+                    };
+                    $getErr = function ($field) {
+                        return session()->getFlashdata('errors')[$field] ?? '';
+                    };
+
+                    $oldTahun = old('tahun_ngajar'); // ganti ke tahun_ngajar
+                    ?>
+
                     <div class="col-md-6">
-                        <label for="tahun_ajaran_id" class="form-label">Tahun Ajaran</label>
-                        <?php if (!empty($d_tahun) && is_array($d_tahun)): ?>
-                            <select name="tahun_ajaran_id" id="tahun_ajaran_id"
-                                class="form-select<?= $hasErr('tahun_ajaran_id') ? ' is-invalid' : '' ?>">
-                                <option value="" disabled <?= $selTAId ? '' : 'selected' ?>>— Pilih Tahun Ajaran —</option>
-                                <?php foreach ($d_tahun as $t): ?>
-                                    <?php
-                                    $tid   = (int)($t['id_tahun_ajaran'] ?? 0);
-                                    $nama  = (string)($t['tahun'] ?? '');
-                                    $sem   = (string)($t['semester'] ?? '');
-                                    $aktif = (int)($t['is_active'] ?? 0);
-                                    $label = trim($nama . ' - ' . ucfirst($sem) . ($aktif ? ' (Aktif)' : ''));
-                                    ?>
-                                    <option value="<?= esc($tid, 'attr') ?>" <?= $selTAId === $tid ? 'selected' : '' ?>>
-                                        <?= esc($label) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                            <?php if ($hasErr('tahun_ajaran_id')): ?>
-                                <div class="invalid-feedback d-block"><?= esc($getErr('tahun_ajaran_id')) ?></div>
-                            <?php endif; ?>
-                        <?php else: ?>
-                            <div class="alert alert-warning mb-2">Tahun ajaran tidak ditemukan. Tambahkan tahun ajaran terlebih dahulu.</div>
-                            <select class="form-select" id="tahun_ajaran_id" disabled>
-                                <option>— Tidak ada data tahun ajaran —</option>
-                            </select>
+                        <label for="tahun_ngajar" class="form-label">Tahun Ajaran</label>
+                        <select
+                            name="tahun_ngajar"
+                            id="tahun_ngajar"
+                            class="form-select<?= $hasErr('tahun_ngajar') ? ' is-invalid' : '' ?>"
+                            aria-describedby="tahunAjaranFeedback"
+                            required>
+                            <option value="" disabled <?= $oldTahun ? '' : 'selected' ?>>— Pilih Tahun Ajaran —</option>
+
+                            <?php for ($tahun = $tahunMulai; $tahun <= $tahunSekarang; $tahun++): ?>
+                                <?php
+                                $next     = $tahun + 1;
+                                $label    = $tahun . '/' . $next; // format string sesuai DB
+                                $selected = ($oldTahun !== null && $oldTahun === $label) ? 'selected' : '';
+                                ?>
+                                <option value="<?= esc($label) ?>" <?= $selected ?>><?= esc($label) ?></option>
+                            <?php endfor; ?>
+                        </select>
+
+                        <?php if ($hasErr('tahun_ngajar')): ?>
+                            <div id="tahunAjaranFeedback" class="invalid-feedback d-block">
+                                <?= esc($getErr('tahun_ngajar')) ?>
+                            </div>
                         <?php endif; ?>
                     </div>
+
 
                     <!-- Status (sesuai enum tb_guru_tahun: aktif / nonaktif) -->
                     <div class="col-md-6">
