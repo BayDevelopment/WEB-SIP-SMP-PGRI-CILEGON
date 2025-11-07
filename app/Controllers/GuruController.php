@@ -79,7 +79,7 @@ class GuruController extends BaseController
         $jabatanLower = mb_strtolower(trim((string)($guru['jabatan'] ?? '')), 'UTF-8');
         $isGuru       = ($jabatanLower === 'guru');         // Guru Mapel
         $isWali       = ($jabatanLower === 'wali kelas');   // Wali Kelas
-        $data['jabatan'] = $jabatanLower;  // bisa digunakan di view
+        $data['jabatan'] = $jabatanLower;
 
         // ===== 2) Tahun Ajaran Aktif =====
         $taAktif = $this->TahunAjaran
@@ -103,7 +103,7 @@ class GuruController extends BaseController
                     if (in_array($c, $fields, true)) return $c;
                 }
             } catch (\Throwable $e) {
-                // Table tidak ada atau error akses field
+                // ignore
             }
             return null;
         };
@@ -114,7 +114,6 @@ class GuruController extends BaseController
         if ($isWali) {
             try {
                 $kelasFields = $db->getFieldNames('tb_kelas');
-                // Daftar kemungkinan nama kolom untuk relasi wali kelas
                 $waliCandidates = [
                     'wali_guru_id',
                     'wali_id',
@@ -145,11 +144,11 @@ class GuruController extends BaseController
                     if ($rowWali) {
                         $kelasWaliId = (int) $rowWali['id_kelas'];
                         $waliKelasNama = $rowWali['nama_kelas'] ?? null;
-                        $data['waliKelasNama'] = $waliKelasNama;  // nama kelas wali, untuk ditampilkan
+                        $data['waliKelasNama'] = $waliKelasNama;
                     }
                 }
             } catch (\Throwable $e) {
-                // Abaikan jika tabel atau kolom tidak ditemukan
+                // ignore
             }
         }
 
@@ -162,38 +161,32 @@ class GuruController extends BaseController
             ->where('gm.id_kelas IS NOT NULL', null, false)
             ->get()->getResultArray();
 
-        // Susun daftar mapel->kelas yang diajar guru ini
-        $mapelToKelas = [];   // key: id_mapel, value: array of id_kelas
-        $mapelList    = [];   // key: id_mapel, value: nama mapel
+        $mapelToKelas = [];
+        $mapelList    = [];
         foreach ($tugas as $t) {
             $mid = (int) ($t['id_mapel'] ?? 0);
             $kid = (int) ($t['id_kelas'] ?? 0);
             if ($mid > 0 && $kid > 0) {
-                // Kumpulkan kelas per mapel
                 if (!isset($mapelToKelas[$mid])) {
                     $mapelToKelas[$mid] = [];
                 }
                 $mapelToKelas[$mid][$kid] = true;
             }
             if ($mid > 0 && !empty($t['mapel_nama'])) {
-                // Simpan nama mapel
                 $mapelList[$mid] = $t['mapel_nama'];
             }
         }
 
         // ===== 5) Menentukan Scope (Cakupan) Berdasarkan Jabatan =====
-        $kelasIdsEffective = [];   // daftar id_kelas yang akan digunakan dalam query statistik
+        $kelasIdsEffective = [];
         $selectedMapelId   = 0;
         $selectedMapelNama = null;
 
         if ($isGuru) {
-            // Guru Mapel: 1 mapel — bisa ke banyak kelas
             $reqMid = (int) ($this->request->getGet('mapel_id') ?? 0);
             if ($reqMid > 0 && isset($mapelToKelas[$reqMid])) {
-                // Jika ada parameter mapel_id yang valid, gunakan itu
                 $selectedMapelId = $reqMid;
             } else {
-                // Jika tidak ada, pilih mapel dengan jumlah kelas terbanyak (prioritas mapel utama yang diajar)
                 $bestMid = 0;
                 $bestCnt = -1;
                 foreach ($mapelToKelas as $mid => $kelasSet) {
@@ -206,48 +199,36 @@ class GuruController extends BaseController
                 $selectedMapelId = $bestMid;
             }
             $selectedMapelNama = $mapelList[$selectedMapelId] ?? null;
-            // Kelas-kelas yang efektif (hanya kelas yang ada mapel terpilih tersebut)
             $kelasIdsEffective = array_keys($mapelToKelas[$selectedMapelId] ?? []);
 
-            // Fallback: jika belum ada penugasan sama sekali, gunakan semua kelas yang pernah dia ampu
             if (empty($kelasIdsEffective)) {
                 $temp = [];
                 foreach ($tugas as $t) {
                     $kid = (int)($t['id_kelas'] ?? 0);
-                    if ($kid > 0) {
-                        $temp[$kid] = true;
-                    }
+                    if ($kid > 0) $temp[$kid] = true;
                 }
                 $kelasIdsEffective = array_keys($temp);
             }
         } elseif ($isWali) {
-            // Wali Kelas: 1 kelas — mencakup banyak mapel di kelas tsb
             if ($kelasWaliId) {
                 $kelasIdsEffective = [$kelasWaliId];
             } else {
-                // Fallback: jika tidak terdeteksi kelas walinya, gunakan semua kelas yang pernah dia ampu (meski seharusnya tidak terjadi jika data benar)
                 $temp = [];
                 foreach ($tugas as $t) {
                     $kid = (int)($t['id_kelas'] ?? 0);
-                    if ($kid > 0) {
-                        $temp[$kid] = true;
-                    }
+                    if ($kid > 0) $temp[$kid] = true;
                 }
                 $kelasIdsEffective = array_keys($temp);
             }
         } else {
-            // Jika jabatan lain (atau jabatan tidak ditentukan jelas), ambil semua kelas dari penugasan sebagai cakupan
             $temp = [];
             foreach ($tugas as $t) {
                 $kid = (int)($t['id_kelas'] ?? 0);
-                if ($kid > 0) {
-                    $temp[$kid] = true;
-                }
+                if ($kid > 0) $temp[$kid] = true;
             }
             $kelasIdsEffective = array_keys($temp);
         }
 
-        // Simpan informasi mapel & kelas terpilih ke $data untuk digunakan di view
         $data['mapelList']       = $mapelList;
         $data['mapelSelected']   = $selectedMapelId;
         $data['mapelSelectedNm'] = $selectedMapelNama;
@@ -257,7 +238,6 @@ class GuruController extends BaseController
         $aktifSet = ['1', 'aktif', 'active', 'ya', 'true'];
         $guruCount = 0;
         try {
-            // Cek di tabel tb_guru_tahunan (jika menggunakan sistem kepegawaian per tahun ajaran)
             $statusColTahunan = $pickStatusCol('tb_guru_tahunan', ['is_active', 'status_active', 'status']);
             if ($taId > 0 && $statusColTahunan) {
                 $builder = $db->table('tb_guru_tahunan')
@@ -269,10 +249,8 @@ class GuruController extends BaseController
                 $guruCount = (int) $builder->countAllResults();
             }
         } catch (\Throwable $e) {
-            // Jika tabel tidak ada atau query gagal
         }
         if ($guruCount === 0) {
-            // Jika tidak menggunakan tabel guru_tahunan, hitung dari tb_guru langsung
             $statusColGuru = $pickStatusCol('tb_guru', ['status_active', 'is_active', 'status']);
             $builder = $db->table('tb_guru');
             if ($statusColGuru) {
@@ -286,14 +264,14 @@ class GuruController extends BaseController
         $data['guruCount'] = $guruCount;
 
         // ===== 7) Siswa Aktif & Kelas Terpadat (dalam scope) =====
-        $byClass    = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0, 6 => 0];
+        // ⬇⬇⬇ BAGIAN YANG DIUBAH DI SINI ⬇⬇⬇
+        $byClass    = []; // nggak fix 1..6 lagi
         $siswaTotal = 0;
         $kelasTerpadatJumlah  = 0;
         $kelasTerpadatNama    = null;
         $kelasTerpadatTingkat = null;
 
         if (!empty($kelasIdsEffective)) {
-            // Hitung jumlah siswa aktif per kelas dalam cakupan
             $rowsPerKelas = $db->table('tb_siswa s')
                 ->select('s.kelas_id, k.tingkat, k.nama_kelas, COUNT(*) AS jml')
                 ->join('tb_users u', 'u.id_user = s.user_id', 'inner')
@@ -308,21 +286,23 @@ class GuruController extends BaseController
                 $jml = (int) ($r['jml'] ?? 0);
                 $siswaTotal += $jml;
 
-                // Tentukan tingkat kelas (1-6) dari data; jika kolom tingkat null, coba ekstrak dari nama_kelas
+                // ambil tingkat dari tb_kelas (atau parse dari nama_kelas)
                 $tingkat = null;
                 if (isset($r['tingkat']) && $r['tingkat'] !== null) {
                     $tingkat = (int) $r['tingkat'];
                 } elseif (!empty($r['nama_kelas'])) {
-                    // Coba ambil angka dari nama kelas, misal "5A" -> tingkat 5
                     if (preg_match('/\d+/', (string)$r['nama_kelas'], $m)) {
                         $tingkat = (int) $m[0];
                     }
                 }
-                if ($tingkat !== null && $tingkat >= 1 && $tingkat <= 6) {
+
+                if ($tingkat !== null) {
+                    if (!isset($byClass[$tingkat])) {
+                        $byClass[$tingkat] = 0;
+                    }
                     $byClass[$tingkat] += $jml;
                 }
 
-                // Cek apakah kelas ini terpadat sejauh ini
                 if ($jml > $kelasTerpadatJumlah) {
                     $kelasTerpadatJumlah  = $jml;
                     $kelasTerpadatTingkat = $tingkat;
@@ -330,6 +310,9 @@ class GuruController extends BaseController
                 }
             }
         }
+
+        // Sort biar urut tingkat kecil → besar
+        ksort($byClass);
 
         // Jika Wali Kelas, pastikan kelas terpadat mengacu ke kelas walinya sendiri
         if ($isWali && $kelasWaliId) {
@@ -345,14 +328,14 @@ class GuruController extends BaseController
 
         $data['byClass']             = $byClass;
         $data['siswaTotal']          = (int) $siswaTotal;
-        // 'kelasTerpadat' digunakan untuk menampilkan singkat (angka tingkat atau nama kelas)
         $data['kelasTerpadat']       = ($kelasTerpadatTingkat !== null)
             ? (string) $kelasTerpadatTingkat
             : ($kelasTerpadatNama ?? '—');
         $data['kelasTerpadatJumlah'] = (int) $kelasTerpadatJumlah;
         $data['kelasTerpadatNama']   = $kelasTerpadatNama;
+        // ⬆⬆⬆ SAMPAI SINI BAGIAN YANG NGARUH KE CHART KELAS ⬆⬆⬆
 
-        // ===== 8) Distribusi Mapel (informasi jumlah kelas per mapel) =====
+        // ===== 8) Distribusi Mapel =====
         $mapelLabels = [];
         $mapelCounts = [];
         if (!empty($kelasIdsEffective)) {
@@ -375,17 +358,15 @@ class GuruController extends BaseController
         $data['mapelLabels'] = $mapelLabels;
         $data['mapelCounts'] = $mapelCounts;
 
-        // ===== 9) Nilai Tertinggi (fix: kolom sesuai skema kamu) =====
+        // ===== 9) Nilai Tertinggi (dalam scope) =====
         $topNilai = 0;
         $topNama  = '—';
         $topKelas = null;
 
         try {
-            // List kelas dalam scope → CSV utk EXISTS
             $kelasList = array_map('intval', $kelasIdsEffective ?: []);
             $kelasCSV  = $kelasList ? implode(',', $kelasList) : '';
 
-            // Helper builder: TOP 1 skor tertinggi (seri -> tanggal terbaru)
             $buildTop = function (bool $withMapel, bool $withTA, bool $withKelas) use ($db, $taId, $kelasCSV, $isGuru, $selectedMapelId) {
                 $b = $db->table('tb_nilai_siswa ns');
 
@@ -396,38 +377,32 @@ class GuruController extends BaseController
                     $b->where('ns.mapel_id', $selectedMapelId);
                 }
                 if ($withKelas && $kelasCSV !== '') {
-                    // filter kelas pakai EXISTS agar baris nilai tidak hilang
                     $b->where("EXISTS (
-                SELECT 1 FROM tb_siswa s2
-                WHERE s2.id_siswa = ns.siswa_id
-                  AND s2.kelas_id IN ($kelasCSV)
-            )", null, false);
+                    SELECT 1 FROM tb_siswa s2
+                    WHERE s2.id_siswa = ns.siswa_id
+                      AND s2.kelas_id IN ($kelasCSV)
+                )", null, false);
                 }
 
-                // ambil skor + identitas siswa
-                $b->select('ns.skor, ns.siswa_id, ns.tanggal, s.full_name, s.kelas_id')
+                return $b
+                    ->select('ns.skor, ns.siswa_id, ns.tanggal, s.full_name, s.kelas_id')
                     ->join('tb_siswa s', 's.id_siswa = ns.siswa_id', 'left')
                     ->where('ns.skor IS NOT NULL', null, false)
                     ->orderBy('ns.skor', 'DESC')
                     ->orderBy('ns.tanggal', 'DESC')
                     ->limit(1);
-
-                return $b;
             };
 
             $rowTop = null;
             if ($isGuru) {
-                // GURU: 1 mapel — banyak kelas
-                $rowTop = $buildTop(true,  true,  true)->get()->getRowArray();   // TA + kelas + mapel
-                if (!$rowTop) $rowTop = $buildTop(false, true,  true)->get()->getRowArray(); // TA + kelas
-                if (!$rowTop) $rowTop = $buildTop(false, true,  false)->get()->getRowArray(); // TA saja
+                $rowTop = $buildTop(true,  true,  true)->get()->getRowArray();
+                if (!$rowTop) $rowTop = $buildTop(false, true,  true)->get()->getRowArray();
+                if (!$rowTop) $rowTop = $buildTop(false, true,  false)->get()->getRowArray();
             } else {
-                // WALI: 1 kelas — banyak mapel
-                $rowTop = $buildTop(false, true,  true)->get()->getRowArray();   // TA + kelas
-                if (!$rowTop) $rowTop = $buildTop(false, false, true)->get()->getRowArray();  // kelas saja
+                $rowTop = $buildTop(false, true,  true)->get()->getRowArray();
+                if (!$rowTop) $rowTop = $buildTop(false, false, true)->get()->getRowArray();
             }
             if (!$rowTop) {
-                // fallback global bila benar-benar kosong
                 $rowTop = $buildTop(false, false, false)->get()->getRowArray();
             }
 
@@ -435,7 +410,6 @@ class GuruController extends BaseController
                 $topNilai = (float) ($rowTop['skor'] ?? 0);
                 $topNama  = trim((string)($rowTop['full_name'] ?? '')) !== '' ? $rowTop['full_name'] : '—';
 
-                // tampilkan kelas siswa pemenang (angka tingkat atau nama_kelas)
                 $kidTop = (int) ($rowTop['kelas_id'] ?? 0);
                 if ($kidTop > 0) {
                     $metaTop = $db->table('tb_kelas')
@@ -450,15 +424,12 @@ class GuruController extends BaseController
                 }
             }
         } catch (\Throwable $e) {
-            // biarkan default (0 / '—' / null)
         }
 
         $data['topNilai'] = $topNilai;
         $data['topNama']  = $topNama;
         $data['topKelas'] = $topKelas;
 
-
-        // Tampilkan view dashboard guru dengan data
         return view('pages/guru/dashboard_guru', $data);
     }
 

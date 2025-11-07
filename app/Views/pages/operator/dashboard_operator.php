@@ -288,11 +288,12 @@
     (function() {
         const mapelLabels = <?= json_encode(array_values($mapelLabels ?? []), JSON_UNESCAPED_UNICODE) ?>;
         const mapelCounts = <?= json_encode(array_values($mapelCounts ?? []), JSON_NUMERIC_CHECK) ?>;
+        const kelasLevels = <?= json_encode(array_values($kelasLevels ?? []), JSON_NUMERIC_CHECK) ?>;
         const byClass = <?= json_encode($byClass ?? [], JSON_NUMERIC_CHECK) ?>;
 
-        const kelasOrder = [1, 2, 3, 4, 5, 6];
-        const kelasLabels = kelasOrder.map(n => 'Kelas ' + n);
-        const kelasCounts = kelasOrder.map(n => Number(byClass?.[n] ?? 0));
+        // Label dan data siswa aktif per tingkat
+        const kelasLabels = kelasLevels.map(n => 'Kelas ' + n);
+        const kelasCounts = kelasLevels.map(n => Number(byClass?.[n] ?? 0));
 
         function whenChartReady(fn) {
             if (window.Chart) return fn();
@@ -325,7 +326,7 @@
                 }
             }
             if (line) lines.push(line);
-            return lines.join('\n'); // Chart.js akan buat baris baru dengan \n
+            return lines.join('\n');
         }
 
         function initCharts() {
@@ -351,10 +352,10 @@
                             display: false
                         },
                         ticks: {
-                            autoSkip: false, // << kunci
+                            autoSkip: false,
                             font: {
                                 size: 10
-                            }, // kecilkan biar muat
+                            },
                             maxRotation: 60,
                             minRotation: 0,
                         }
@@ -366,7 +367,7 @@
                 }
             };
 
-            // Distribusi Mapel — tampilkan SEMUA label
+            // Distribusi Mapel
             if (ctxMapel && mapelLabels.length && mapelCounts.length) {
                 new Chart(ctxMapel, {
                     type: 'bar',
@@ -386,7 +387,7 @@
                                 ...baseOptions.scales.x,
                                 ticks: {
                                     ...baseOptions.scales.x.ticks,
-                                    callback: function(value, index) {
+                                    callback: function(value) {
                                         return this.getLabelForValue(value);
                                     }
                                 }
@@ -403,8 +404,8 @@
                 });
             }
 
-            // Siswa Aktif per Kelas
-            if (ctxSiswa) {
+            // Siswa Aktif per Kelas (tingkat dari tb_kelas)
+            if (ctxSiswa && kelasLabels.length) {
                 new Chart(ctxSiswa, {
                     type: 'bar',
                     data: {

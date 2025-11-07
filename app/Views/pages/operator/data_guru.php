@@ -39,39 +39,40 @@
             <div class="row g-2 align-items-center mb-3 toolbar">
                 <!-- Filter (Form GET) -->
                 <div class="col-12 col-md-6">
-                    <form id="filterForm" method="get" class="row g-2 align-items-center">
+                    <form id="filterForm" method="get" class="row g-2 align-items-center" action="<?= current_url() ?>">
                         <!-- Pencarian nama/NIP -->
-                        <div class="col-12 col-md-6">
+                        <div class="col-12 col-md-4">
                             <div class="input-group input-group-sm search-group">
-                                <span class="input-group-text"><i class="fa-solid fa-magnifying-glass"></i></span>
-                                <input type="text" name="q" value="<?= esc($q ?? '') ?>" class="form-control" placeholder="Cari nama atau NIP..." autocomplete="off">
+                                <span class="input-group-text">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                </span>
+                                <input
+                                    type="text"
+                                    name="q"
+                                    value="<?= esc($q ?? '') ?>"
+                                    class="form-control"
+                                    placeholder="Cari nama atau NIP..."
+                                    autocomplete="off">
                             </div>
                         </div>
 
                         <!-- Filter Gender -->
-                        <div class="col-6 col-md-3">
-                            <?php $g = $gender ?? ''; ?>
+                        <div class="col-6 col-md-4">
+                            <?php $selectedGender = $gender ?? ''; ?>
                             <select name="gender" class="form-select form-select-sm">
-                                <option value="" <?= $g === ''  ? 'selected' : '' ?>>Semua Gender</option>
-                                <option value="L" <?= $g === 'L' ? 'selected' : '' ?>>Laki-laki</option>
-                                <option value="P" <?= $g === 'P' ? 'selected' : '' ?>>Perempuan</option>
+                                <option value="" <?= $selectedGender === ''  ? 'selected' : '' ?>>Semua Gender</option>
+                                <option value="L" <?= $selectedGender === 'L' ? 'selected' : '' ?>>Laki-laki</option>
+                                <option value="P" <?= $selectedGender === 'P' ? 'selected' : '' ?>>Perempuan</option>
                             </select>
                         </div>
 
-                        <!-- Filter Tahun Ajaran -->
-                        <div class="col-6 col-md-3">
-                            <?php $selectedTA = $tahun_ngajar ?? ''; ?>
-                            <select name="tahun_ngajar" class="form-select form-select-sm">
-                                <option value="">Semua Tahun Ajaran</option>
-                                <?php foreach ($listTahun as $tahun): ?>
-                                    <option value="<?= esc($tahun) ?>" <?= $selectedTA === $tahun ? 'selected' : '' ?>>
-                                        <?= esc($tahun) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                        <!-- Tombol Submit -->
+                        <div class="col-12 col-md-4">
+                            <button type="submit" class="btn btn-sm btn-primary w-100">
+                                <i class="fa-solid fa-filter me-1"></i> Tampilkan
+                            </button>
                         </div>
                     </form>
-
                 </div>
 
                 <!-- Lihat Penugasan (global) -->

@@ -640,9 +640,9 @@
                                             width="160" height="160"
                                             loading="lazy">
 
-                                        <h5 class="mb-1">Belum ada data guru</h5>
+                                        <h5 class="mb-1">Belum ada mapel guru</h5>
                                         <p class="text-muted mb-3">
-                                            Tambahkan data guru pertama Anda untuk mulai mengelola informasi.
+                                            Tambahkan mapel guru pertama Anda untuk mulai mengelola informasi.
                                         </p>
 
                                         <?php if (!$terblokir): ?>

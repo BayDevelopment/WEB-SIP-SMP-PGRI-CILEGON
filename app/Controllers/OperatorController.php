@@ -44,56 +44,33 @@ class OperatorController extends BaseController
     public function index()
     {
         $data = [
-            'title'    => 'Operator | SDN Talun 2 Kota Serang',
+            'title'    => 'Operator | SMP PGRI',
             'nav_link' => 'Dashboard',
         ];
 
-        $db = \Config\Database::connect();
+        $db         = \Config\Database::connect();
+        $kelasModel = new \App\Models\KelasModel();
 
         // ===== Tahun Ajaran aktif / fallback terbaru
         $taAktif = $this->TahunAjaran
             ->where('is_active', 1)
-            ->orderBy('tahun', 'DESC')->orderBy('semester', 'DESC')
+            ->orderBy('tahun', 'DESC')
+            ->orderBy('semester', 'DESC')
             ->first();
+
         if (! $taAktif) {
             $taAktif = $this->TahunAjaran
-                ->orderBy('tahun', 'DESC')->orderBy('semester', 'DESC')
+                ->orderBy('tahun', 'DESC')
+                ->orderBy('semester', 'DESC')
                 ->first();
         }
-        $taId = (int)($taAktif['id_tahun_ajaran'] ?? 0);
+
+        $taId             = (int)($taAktif['id_tahun_ajaran'] ?? 0);
         $data['ta_aktif'] = $taAktif;
 
-        // ===== Guru Aktif (distinct)
-        $aktifSet = ['aktif', 'Aktif', 1, '1'];
-        $guruCount = 0;
-
-        // if ($taId > 0) {
-        //     $builder = (clone $this->GuruTahunanModel)
-        //         ->select('COUNT(DISTINCT guru_id) AS jml', false)
-        //         ->where('tahun_ngajar', $taId)
-        //         ->groupStart()
-        //         ->whereIn('status', $aktifSet)
-        //         ->orWhere('status', 1)
-        //         ->groupEnd();
-
-        //     $result = $builder->get()->getRowArray();
-
-        //     // Pastikan tidak null
-        //     $guruCount = isset($result['jml']) ? (int)$result['jml'] : 0;
-        // } else {
-        //     $builder = (clone $this->ModelGuru)
-        //         ->select('COUNT(DISTINCT id_guru) AS jml', false)
-        //         ->groupStart()
-        //         ->whereIn('status_active', $aktifSet)
-        //         ->orWhere('status_active', 1)
-        //         ->groupEnd();
-
-        //     $result = $builder->get()->getRowArray();
-        //     $guruCount = isset($result['jml']) ? (int)$result['jml'] : 0;
-        // }
-
-        // $data['guruCount'] = $guruCount;
-        // ===== Hitung Guru Aktif dari tb_guru
+        // ============================================
+        // GURU AKTIF (dari tb_guru, distinct id_guru)
+        // ============================================
         $aktifSet = ['aktif', 'Aktif', 1, '1'];
 
         $builder = (clone $this->ModelGuru)
@@ -103,15 +80,15 @@ class OperatorController extends BaseController
             ->orWhere('status_active', 1)
             ->groupEnd();
 
-        $result = $builder->get()->getRowArray();
+        $result    = $builder->get()->getRowArray();
         $guruCount = isset($result['jml']) ? (int)$result['jml'] : 0;
-
         $data['guruCount'] = $guruCount;
 
-
-        // ===== Siswa aktif per kelas
+        // ============================================
+        // SISWA AKTIF PER KELAS
+        // ============================================
         $rowsPerKelas = $db->table('tb_siswa s')
-            ->select('s.kelas_id, k.tingkat, k.nama_kelas, COUNT(*) AS jml')
+            ->select('s.kelas_id, k.tingkat, k.nama_kelas, COUNT(*) AS jml', false)
             ->join('tb_users u', 'u.id_user = s.user_id', 'inner')
             ->join('tb_kelas k', 'k.id_kelas = s.kelas_id', 'left')
             ->where('u.role', 'siswa')
@@ -120,8 +97,26 @@ class OperatorController extends BaseController
             ->groupBy('s.kelas_id, k.tingkat, k.nama_kelas')
             ->get()->getResultArray();
 
-        $byClass    = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0, 6 => 0];
-        $siswaTotal = 0;
+        // Ambil daftar tingkat dari tb_kelas (distinct), urut ASC
+        $kelasLevelsRaw = $kelasModel
+            ->select('tingkat')
+            ->groupBy('tingkat')
+            ->orderBy('tingkat', 'ASC')
+            ->findColumn('tingkat');
+
+        $kelasLevels = [];
+        if (is_array($kelasLevelsRaw)) {
+            foreach ($kelasLevelsRaw as $t) {
+                $t = (int)$t;
+                if ($t > 0) {
+                    $kelasLevels[$t] = $t;
+                }
+            }
+        }
+
+        // Hitung siswa per tingkat (dari hasil join tb_siswa + tb_kelas)
+        $byClassRaw    = [];
+        $siswaTotal    = 0;
 
         $kelasTerpadatId      = null;
         $kelasTerpadatJumlah  = 0;
@@ -129,32 +124,49 @@ class OperatorController extends BaseController
         $kelasTerpadatTingkat = null;
 
         foreach ($rowsPerKelas as $r) {
-            $j = (int)$r['jml'];
+            $j = (int)($r['jml'] ?? 0);
             $siswaTotal += $j;
 
-            $tingkat = isset($r['tingkat']) && $r['tingkat'] !== null
-                ? (int)$r['tingkat']
-                : (preg_match('/\d+/', (string)($r['nama_kelas'] ?? ''), $m) ? (int)$m[0] : null);
+            $tingkat = null;
+            if (isset($r['tingkat']) && $r['tingkat'] !== null) {
+                $tingkat = (int)$r['tingkat'];
+            } elseif (preg_match('/\d+/', (string)($r['nama_kelas'] ?? ''), $m)) {
+                $tingkat = (int)$m[0];
+            }
 
-            if ($tingkat !== null && $tingkat >= 1 && $tingkat <= 6) {
-                $byClass[$tingkat] += $j;
+            if ($tingkat !== null && $tingkat > 0) {
+                if (!isset($byClassRaw[$tingkat])) {
+                    $byClassRaw[$tingkat] = 0;
+                }
+                $byClassRaw[$tingkat] += $j;
             }
 
             if ($j > $kelasTerpadatJumlah) {
                 $kelasTerpadatJumlah  = $j;
-                $kelasTerpadatId      = (int)$r['kelas_id'];
+                $kelasTerpadatId      = (int)($r['kelas_id'] ?? 0);
                 $kelasTerpadatTingkat = $tingkat;
                 $kelasTerpadatNama    = $r['nama_kelas'] ?? null;
             }
         }
 
-        $data['byClass']             = $byClass;
-        $data['siswaTotal']          = (int)$siswaTotal;
-        $data['kelasTerpadat']       = ($kelasTerpadatTingkat !== null) ? (string)$kelasTerpadatTingkat : $kelasTerpadatNama;
-        $data['kelasTerpadatJumlah'] = (int)$kelasTerpadatJumlah;
+        // Susun byClass FINAL mengikuti daftar tingkat dari tb_kelas
+        $byClassFinal = [];
+        foreach ($kelasLevels as $t) {
+            $byClassFinal[$t] = (int)($byClassRaw[$t] ?? 0);
+        }
+
+        $data['kelasLevels']         = array_values($kelasLevels); // contoh: [7,8,9]
+        $data['byClass']             = $byClassFinal;             // contoh: [7 => 32, 8 => 28, 9 => 30]
+        $data['siswaTotal']          = $siswaTotal;
+        $data['kelasTerpadat']       = ($kelasTerpadatTingkat !== null)
+            ? (string)$kelasTerpadatTingkat
+            : ($kelasTerpadatNama ?? '—');
+        $data['kelasTerpadatJumlah'] = $kelasTerpadatJumlah;
         $data['kelasTerpadatNama']   = $kelasTerpadatNama;
 
-        // ===== Distribusi Mapel (contoh sederhana)
+        // ============================================
+        // DISTRIBUSI MAPEL (jumlah data per nama mapel)
+        // ============================================
         $rowsMapel = $db->table('tb_mapel')
             ->select('nama, COUNT(*) AS jml', false)
             ->groupBy('nama')
@@ -163,18 +175,23 @@ class OperatorController extends BaseController
 
         $mapelLabels = [];
         $mapelCounts = [];
+
         foreach ($rowsMapel as $rm) {
             $label = trim((string)($rm['nama'] ?? ''));
             $count = (int)($rm['jml'] ?? 0);
+
             if ($label !== '') {
                 $mapelLabels[] = $label;
                 $mapelCounts[] = $count;
             }
         }
+
         $data['mapelLabels'] = $mapelLabels;
         $data['mapelCounts'] = $mapelCounts;
 
-        // ===== Nilai Tertinggi (TA aktif)
+        // ============================================
+        // NILAI TERTINGGI (berdasarkan TA aktif)
+        // ============================================
         $topNilai = 0;
         $topNama  = '—';
         $topKelas = null;
@@ -182,7 +199,7 @@ class OperatorController extends BaseController
         if ($taId > 0) {
             try {
                 $rowTop = $db->table('tb_nilai_siswa ns')
-                    ->select('ns.skor, ns.siswa_id, s.full_name as siswa_nama, ns.tanggal')
+                    ->select('ns.skor, ns.siswa_id, s.full_name AS siswa_nama, ns.tanggal')
                     ->join('tb_siswa s', 's.id_siswa = ns.siswa_id', 'left')
                     ->where('ns.tahun_ajaran_id', $taId)
                     ->where('ns.skor IS NOT NULL', null, false)
@@ -195,16 +212,26 @@ class OperatorController extends BaseController
                     $topNilai = (float)($rowTop['skor'] ?? 0);
                     $topNama  = (string)($rowTop['siswa_nama'] ?? '—');
 
-                    $kidTop = $db->table('tb_siswa')->select('kelas_id')->where('id_siswa', (int)$rowTop['siswa_id'])->get()->getRow('kelas_id');
+                    $kidTop = $db->table('tb_siswa')
+                        ->select('kelas_id')
+                        ->where('id_siswa', (int)$rowTop['siswa_id'])
+                        ->get()->getRow('kelas_id');
+
                     if ($kidTop) {
-                        $metaTop = $db->table('tb_kelas')->select('tingkat, nama_kelas')->where('id_kelas', (int)$kidTop)->get()->getRowArray();
+                        $metaTop = $db->table('tb_kelas')
+                            ->select('tingkat, nama_kelas')
+                            ->where('id_kelas', (int)$kidTop)
+                            ->get()->getRowArray();
+
                         if ($metaTop) {
-                            $topKelas = !empty($metaTop['tingkat']) ? (string)$metaTop['tingkat'] : (string)($metaTop['nama_kelas'] ?? null);
+                            $topKelas = !empty($metaTop['tingkat'])
+                                ? (string)$metaTop['tingkat']
+                                : (string)($metaTop['nama_kelas'] ?? null);
                         }
                     }
                 }
             } catch (\Throwable $e) {
-                // biarkan default
+                // kalau error, biarkan default
             }
         }
 
@@ -214,7 +241,6 @@ class OperatorController extends BaseController
 
         return view('pages/operator/dashboard_operator', $data);
     }
-
 
     public function Data_siswa()
     {
@@ -1173,25 +1199,37 @@ class OperatorController extends BaseController
         $gtModel   = new \App\Models\GuruTahunanModel();  // tb_guru_tahun
         $gmModel   = new \App\Models\GuruMatpel();        // tb_guru_mapel
 
-        // 1) Ambil semua guru + filter q/gender
+        // ==========================
+        // 1) Ambil guru + filter q/gender + TAHUN_NGAJAR
+        // ==========================
         $gq = $guruModel
-            ->select('id_guru, nip, nama_lengkap, jenis_kelamin, jabatan, foto, status_active')
-            ->orderBy('nama_lengkap', 'ASC');
+            ->select('tb_guru.id_guru, tb_guru.nip, tb_guru.nama_lengkap, tb_guru.jenis_kelamin, tb_guru.jabatan, tb_guru.foto, tb_guru.status_active')
+            ->orderBy('tb_guru.nama_lengkap', 'ASC');
 
-        if ($gender === 'L' || $gender === 'P') {
-            $gq->where('jenis_kelamin', $gender);
+        // Filter tahun ngajar → join ke tb_guru_tahun
+        if ($tahunNgajar !== '' && ctype_digit($tahunNgajar)) {
+            $gq->join('tb_guru_tahun gt', 'gt.guru_id = tb_guru.id_guru', 'inner')
+                ->where('gt.tahun_ngajar', (int)$tahunNgajar);
         }
 
+        // Filter gender
+        if ($gender === 'L' || $gender === 'P') {
+            $gq->where('tb_guru.jenis_kelamin', $gender);
+        }
+
+        // Filter pencarian nama/NIP
         if ($q !== '') {
             $gq->groupStart()
-                ->like('nip', $q)
-                ->orLike('nama_lengkap', $q)
+                ->like('tb_guru.nip', $q)
+                ->orLike('tb_guru.nama_lengkap', $q)
                 ->groupEnd();
         }
 
         $rows = $gq->findAll();
 
-        // 2) Ambil daftar semua tahun_ngajar untuk dropdown filter (dari tb_guru_tahun)
+        // ==========================
+        // 2) Dropdown semua tahun_ngajar (distinct dari tb_guru_tahun)
+        // ==========================
         $listTahunRaw = $gtModel
             ->select('tahun_ngajar')
             ->groupBy('tahun_ngajar')
@@ -1200,14 +1238,16 @@ class OperatorController extends BaseController
 
         $listTahun = array_column($listTahunRaw, 'tahun_ngajar') ?? [];
 
-        // 3) Flag: guru sudah ada entri di tb_guru_tahun
-        //    Kalau $tahunNgajar diisi → cek laporan khusus tahun itu
-        //    Kalau kosong → cek ada laporan di tahun manapun
-        $exists = [];
-
+        // ==========================
+        // 3) Flag has_laporan_ta (entri di tb_guru_tahun)
+        //    Kalau $tahunNgajar diisi → hanya cek di tahun itu
+        //    Kalau kosong → cek di semua tahun
+        // ==========================
+        $exists  = [];
         $existsQ = $gtModel->select('guru_id');
-        if ($tahunNgajar !== '') {
-            $existsQ->where('tahun_ngajar', $tahunNgajar);
+
+        if ($tahunNgajar !== '' && ctype_digit($tahunNgajar)) {
+            $existsQ->where('tahun_ngajar', (int)$tahunNgajar);
         }
 
         $existsRows = $existsQ
@@ -1215,44 +1255,40 @@ class OperatorController extends BaseController
             ->findAll();
 
         foreach ($existsRows as $er) {
-            $exists[(int) $er['guru_id']] = true;
+            $exists[(int)$er['guru_id']] = true;
         }
 
-        // 4) Flag: guru sudah punya mapel (di tb_guru_mapel)
-        //    Kalau $tahunNgajar diisi → cek mapel hanya utk tahun_ngajar itu
-        //    Kalau kosong → cek mapel di tahun mana saja (global)
+        // ==========================
+        // 4) Flag has_mapel (entri di tb_guru_mapel)
+        //    Kalau $tahunNgajar diisi → cek hanya mapel di tahun itu
+        //    Kalau kosong → cek mapel di tahun mana saja
+        // ==========================
         $hasMapel = [];
 
         $mapelB = $gmModel->builder();
-        $mapelB->select('tb_guru_mapel.id_guru');
+        $mapelB->select('id_guru');
 
-        if ($tahunNgajar !== '') {
-            // join ke tabel tahun ajaran, sesuaikan nama tabel/kolom dengan skemamu
-            $mapelB->join(
-                'tb_tahun_ajaran ta',
-                'ta.id_tahun_ajaran = tb_guru_mapel.id_tahun_ajaran',
-                'left'
-            );
-            $mapelB->where('ta.tahun_ngajar', $tahunNgajar);
+        if ($tahunNgajar !== '' && ctype_digit($tahunNgajar)) {
+            // di tb_guru_mapel kolomnya id_tahun_ajaran, isinya FK ke tahun_ajaran (sama dengan tahun_ngajar)
+            $mapelB->where('id_tahun_ajaran', (int)$tahunNgajar);
         }
 
-        $mapelB->groupBy('tb_guru_mapel.id_guru');
+        $mapelB->groupBy('id_guru');
 
         $mapelRows = $mapelB->get()->getResultArray();
 
         foreach ($mapelRows as $mr) {
-            $hasMapel[(int) $mr['id_guru']] = true;
+            $hasMapel[(int)$mr['id_guru']] = true;
         }
 
+        // ==========================
         // 5) Sisipkan flag ke setiap guru
+        // ==========================
         $d_guru = array_map(function (array $g) use ($exists, $hasMapel) {
-            $gid = (int) $g['id_guru'];
+            $gid = (int)$g['id_guru'];
 
-            // Sudah ada laporan? (entri di tb_guru_tahun)
-            $g['has_laporan_ta'] = !empty($exists[$gid]);
-
-            // Sudah punya mapel? (entri di tb_guru_mapel)
-            $g['has_mapel'] = !empty($hasMapel[$gid]);
+            $g['has_laporan_ta'] = !empty($exists[$gid]);   // punya entri di tb_guru_tahun?
+            $g['has_mapel']      = !empty($hasMapel[$gid]); // punya entri di tb_guru_mapel?
 
             return $g;
         }, $rows);
@@ -1885,7 +1921,7 @@ class OperatorController extends BaseController
             ->orderBy('start_date', 'DESC')->findAll();
 
         return view('pages/operator/detail_guru', [
-            'title'             => 'Detail Guru | SDN Talun 2 Kota Serang',
+            'title'             => 'Detail Guru | SMP PGRI',
             'sub_judul'         => 'Detail Guru',
             'nav_link'          => 'Data Guru',
             'guru'              => $guru,
@@ -2300,7 +2336,7 @@ class OperatorController extends BaseController
         $pageData = array_values($filtered); // reindex
 
         return view('pages/operator/data_user', [
-            'title'     => 'Data User | SDN Talun 2 Kota Serang',
+            'title'     => 'Data User | SMP PGRI',
             'sub_judul' => 'Data Pengguna',
             'nav_link'  => 'Data User',
             'd_user'    => $pageData,   // semua data tampil
@@ -2320,7 +2356,7 @@ class OperatorController extends BaseController
         $allUsers = $this->UserModel->findAll();
 
         $data = [
-            'title' => 'Tambah user | SDN Talun 2 Kota Serang',
+            'title' => 'Tambah user | SMP PGRI',
             'sub_judul' => 'Tambah User/i',
             'nav_link' => 'Tambah User',
             'd_user' => $allUsers,
@@ -2489,7 +2525,7 @@ class OperatorController extends BaseController
         }
 
         $data = [
-            'title'      => 'Edit User | SDN Talun 2 Kota Serang',
+            'title'      => 'Edit User | SMP PGRI',
             'sub_judul'  => 'Edit User',
             'nav_link'   => 'Edit User',
             'd_user'     => $user,
@@ -2741,7 +2777,7 @@ class OperatorController extends BaseController
         }
 
         return view('pages/operator/detail_user', [
-            'title'     => 'Detail User | SDN Talun 2 Kota Serang',
+            'title'     => 'Detail User | SMP PGRI',
             'sub_judul' => 'Detail User',
             'nav_link'  => 'Data User',
             'user'      => $user,
@@ -2774,7 +2810,7 @@ class OperatorController extends BaseController
         $d_mapel = $builder->findAll();
 
         return view('pages/operator/data_matpel', [
-            'title'     => 'Data Mata Pelajaran | SDN Talun 2 Kota Serang',
+            'title'     => 'Data Mata Pelajaran | SMP PGRI',
             'sub_judul' => 'Data Mata Pelajaran',
             'nav_link'  => 'Data Mata Pelajaran',
             'd_mapel'   => $d_mapel,
@@ -2793,7 +2829,7 @@ class OperatorController extends BaseController
         $kodeSaran = $this->suggestNextKode(); // e.g. "MP007" atau "003" tergantung data
 
         $data = [
-            'title'      => 'Tambah MatPel | SDN Talun 2 Kota Serang',
+            'title'      => 'Tambah MatPel | SMP PGRI',
             'sub_judul'  => 'Tambah Mata Pelajaran',
             'nav_link'   => 'Data Matpel',
             'd_mapel'    => $all,
@@ -2916,7 +2952,7 @@ class OperatorController extends BaseController
         }
 
         $data = [
-            'title'      => 'Edit MatPel | SDN Talun 2 Kota Serang',
+            'title'      => 'Edit MatPel | SMP PGRI',
             'sub_judul'  => 'Edit Mata Pelajaran',
             'nav_link'   => 'Data Matpel',
             'mapel'      => $mapel,
@@ -3008,7 +3044,7 @@ class OperatorController extends BaseController
 
         // Kirim ke view
         return view('pages/operator/detail_mapel', [
-            'title'     => 'Detail MatPel | SDN Talun 2 Kota Serang',
+            'title'     => 'Detail MatPel | SMP PGRI',
             'sub_judul' => 'Detail Mata Pelajaran',
             'nav_link'  => 'Data Matpel',
             'mapel'     => $mapel, // view sudah menormalkan nama kolom (kode/kode_mapel, nama/nama_mapel)
@@ -3100,7 +3136,7 @@ class OperatorController extends BaseController
         $rows = $builder->findAll();
 
         return view('pages/operator/data_tahun_ajaran', [
-            'title'          => 'Tahun Ajaran | SDN Talun 2 Kota Serang',
+            'title'          => 'Tahun Ajaran | SMP PGRI',
             'sub_judul'      => 'Tahun Ajaran',
             'nav_link'       => 'Tahun Ajaran',
             'd_TahunAjaran'  => $rows,
@@ -3111,7 +3147,7 @@ class OperatorController extends BaseController
     public function tambah_tahun_ajaran()
     {
         $data = [
-            'title'      => 'Tambah Tahun Ajaran | SDN Talun 2 Kota Serang',
+            'title'      => 'Tambah Tahun Ajaran | SMP PGRI',
             'sub_judul' => 'Tambah Tahun Ajaran',
             'nav_link'  => 'Tambah Tahun Ajaran',
             'validation'    => \Config\Services::validation(),
@@ -3236,7 +3272,7 @@ class OperatorController extends BaseController
         }
 
         $data = [
-            'title'      => 'Edit Tahun Ajaran | SDN Talun 2 Kota Serang',
+            'title'      => 'Edit Tahun Ajaran | SMP PGRI',
             'sub_judul'  => 'Edit Tahun Ajaran',
             'nav_link'   => 'Data Tahun Ajaran',
             'd_TahunAjaran'      => $TahunAjaran,
@@ -3393,7 +3429,7 @@ class OperatorController extends BaseController
         }
 
         $data = [
-            'title'      => 'Detail Tahun Ajaran | SDN Talun 2 Kota Serang',
+            'title'      => 'Detail Tahun Ajaran | SMP PGRI',
             'sub_judul'      => 'Detail Tahun Ajaran',
             'nav_link'      => 'Detail Tahun Ajaran',
             'd_TahunAjaran'  => $row,
@@ -3567,7 +3603,7 @@ class OperatorController extends BaseController
 
         // --- Kirim ke view
         return view('pages/operator/guru_mapel', [
-            'title'       => 'Tambah Guru Mapel | SDN Talun 2 Kota Serang',
+            'title'       => 'Tambah Guru Mapel | SMP PGRI',
             'sub_judul'   => 'Tambah Guru Mapel',
             'nav_link'    => 'Tambah Guru Mapel',
             'guruList'    => $guruList,
@@ -4058,7 +4094,7 @@ class OperatorController extends BaseController
             ->findAll();
 
         return view('pages/operator/data-penugasan', [
-            'title'             => 'Data Penugasan | SDN Talun 2 Kota Serang',
+            'title'             => 'Data Penugasan | SMP PGRI',
             'sub_judul'         => 'Data Penugasan Guru',
             'nav_link'          => 'Data Penugasan',
             'd_penugasan'       => $d_penugasan,
@@ -4087,7 +4123,7 @@ class OperatorController extends BaseController
             tb_guru.nama_lengkap AS wali_nama,
             tb_guru.jabatan AS wali_jabatan
         ')
-            ->join('tb_guru', 'tb_guru.id_guru = tb_kelas.id_walikelas', 'left')
+            ->join('tb_guru', 'tb_guru.user_id = tb_kelas.id_walikelas', 'left') // ✅ disesuaikan
             ->orderBy('tb_kelas.tingkat', 'ASC')
             ->orderBy('tb_kelas.nama_kelas', 'ASC');
 
@@ -4115,23 +4151,32 @@ class OperatorController extends BaseController
         ]);
     }
 
-
     public function page_tambah_kelas()
     {
-        $guruModel = new \App\Models\ModelGuru();
+        $guruModel  = new \App\Models\ModelGuru();
+        $kelasModel = new \App\Models\KelasModel();
 
-        // Ambil semua guru aktif
+        // Ambil semua id_user yang sudah menjadi wali kelas
+        $guruSudahWali = $kelasModel
+            ->select('id_walikelas')
+            ->where('id_walikelas IS NOT NULL', null, false)
+            ->findColumn('id_walikelas');
+
+        // Query guru dengan jabatan 'Wali Kelas' yang belum jadi wali di tb_kelas
         $guruList = $guruModel
             ->where('status_active', 1)
-            ->whereIn('jabatan', ['Wali Kelas']) // optional filter
+            ->where('jabatan', 'Wali Kelas')
+            ->when(!empty($guruSudahWali), function ($query) use ($guruSudahWali) {
+                return $query->whereNotIn('user_id', $guruSudahWali);
+            })
             ->orderBy('nama_lengkap', 'ASC')
             ->findAll();
 
         $data = [
-            'title'      => 'Tambah Kelas | SDN Talun 2 Kota Serang',
-            'sub_judul'  => 'Tambah Kelas',
-            'nav_link'   => 'Tambah Kelas',
-            'guruList'   => $guruList, // kirim ke view
+            'title'     => 'Tambah Kelas | SMP PGRI',
+            'sub_judul' => 'Tambah Kelas',
+            'nav_link'  => 'Tambah Kelas',
+            'guruList'  => $guruList,
         ];
 
         return view('pages/operator/tambah_kelas', $data);
@@ -4139,13 +4184,15 @@ class OperatorController extends BaseController
 
 
     // Controller: Operator/KelasController.php (atau OperatorController.php)
-
     public function aksi_insert_kelas()
     {
-        // Ambil input & normalisasi
-        $nama_kelas = trim((string) $this->request->getPost('nama_kelas'));
-        $jurusan    = trim((string) $this->request->getPost('jurusan'));
-        $tingkat    = trim((string) $this->request->getPost('tingkat'));
+        $req = $this->request;
+
+        // Ambil input
+        $nama_kelas   = trim((string) $req->getPost('nama_kelas'));
+        $jurusan      = trim((string) $req->getPost('jurusan'));
+        $tingkat      = trim((string) $req->getPost('tingkat'));
+        $id_walikelas = (int) $req->getPost('id_walikelas'); // dari dropdown guru
 
         // Validasi form
         $validation = \Config\Services::validation();
@@ -4174,17 +4221,24 @@ class OperatorController extends BaseController
                     'max_length' => '{field} terlalu panjang.'
                 ]
             ],
+            'id_walikelas' => [
+                'label'  => 'Wali Kelas',
+                'rules'  => 'required|is_natural_no_zero',
+                'errors' => [
+                    'required'           => '{field} wajib dipilih.',
+                    'is_natural_no_zero' => '{field} tidak valid.'
+                ]
+            ],
         ];
 
         if (! $this->validate($rules)) {
-            // kirim balik error + old input
             return redirect()->back()
                 ->withInput()
                 ->with('errors', $validation->getErrors())
                 ->with('sweet_error', 'Periksa kembali isian Anda.');
         }
 
-        // Cek duplikat (kebijakan: Nama Kelas harus unik)
+        // === Cek duplikat nama kelas ===
         $duplikat = $this->ModelKelas
             ->where('LOWER(nama_kelas)', strtolower($nama_kelas))
             ->first();
@@ -4196,17 +4250,46 @@ class OperatorController extends BaseController
                 ->with('sweet_error', 'Nama kelas sudah ada.');
         }
 
-        // Siapkan data simpan
+        // === Ambil id_user dari tabel guru ===
+        $guruModel = new \App\Models\ModelGuru();
+        $waliData  = $guruModel->where('id_guru', $id_walikelas)->first();
+
+        if (!$waliData) {
+            return redirect()->back()
+                ->withInput()
+                ->with('sweet_error', 'Data wali kelas tidak ditemukan.');
+        }
+
+        $id_user_wali = (int) ($waliData['user_id'] ?? 0);
+
+        if ($id_user_wali === 0) {
+            return redirect()->back()
+                ->withInput()
+                ->with('sweet_error', 'Guru yang dipilih belum terhubung dengan user.');
+        }
+
+        // === CEK: apakah guru ini sudah jadi wali kelas di kelas lain ===
+        $sudahMenjadiWali = $this->ModelKelas
+            ->where('id_walikelas', $id_user_wali)
+            ->first();
+
+        if ($sudahMenjadiWali) {
+            return redirect()->back()
+                ->withInput()
+                ->with('sweet_error', 'Guru yang dipilih sudah menjadi wali kelas di kelas lain: ' . $sudahMenjadiWali['nama_kelas']);
+        }
+
+        // === Siapkan data simpan ===
         $dataInsert = [
-            'nama_kelas' => $nama_kelas,
-            'jurusan'    => ($jurusan === '') ? null : $jurusan,
-            'tingkat'    => (int) $tingkat,
+            'nama_kelas'   => $nama_kelas,
+            'jurusan'      => ($jurusan === '') ? null : $jurusan,
+            'tingkat'      => (int) $tingkat,
+            'id_walikelas' => $id_user_wali, // simpan ID USER, bukan ID GURU
         ];
 
         try {
             $this->ModelKelas->insert($dataInsert);
         } catch (\Throwable $e) {
-            // Tangani error DB
             return redirect()->back()
                 ->withInput()
                 ->with('sweet_error', 'Gagal menyimpan data: ' . $e->getMessage());
@@ -4215,40 +4298,80 @@ class OperatorController extends BaseController
         return redirect()->to(site_url('operator/kelas'))
             ->with('sweet_success', 'Kelas berhasil ditambahkan.');
     }
+
+
     public function page_edit_kelas($id = null)
     {
-        $data_byID = $this->ModelKelas->find($id);
+        $guruModel  = new \App\Models\ModelGuru();
+        $kelasModel = new \App\Models\KelasModel();
+
+        // Ambil data kelas berdasarkan ID
+        $data_byID = $kelasModel->find($id);
         if (!$data_byID) {
-            session()->setFlashdata('sweet_error', 'ID tidak valid.');
+            session()->setFlashdata('sweet_error', 'ID kelas tidak valid.');
             return redirect()->to(base_url('operator/kelas'));
         }
-        $data = [
-            'title'      => 'Edit Kelas | SDN Talun 2 Kota Serang',
-            'sub_judul' => 'Edit Kelas',
-            'nav_link' => 'Edit Kelas',
-            'data_kelas' => $data_byID
-        ];
-        return view('pages/operator/edit_kelas', $data);
-    }
-    public function aksi_update_kelas($id = null)
-    {
 
-        $row = $this->ModelKelas->find($id);
-        if (!$row) {
-            return redirect()->to(site_url('operator/kelas'))->with('sweet_error', 'ID tidak valid.');
+        // Ambil semua id_user yang sudah jadi wali kelas
+        $guruSudahWali = $kelasModel
+            ->select('id_walikelas')
+            ->where('id_walikelas IS NOT NULL', null, false)
+            ->findColumn('id_walikelas');
+
+        // Jika ada wali kelas dari data yang sedang diedit, izinkan dia tetap muncul
+        $idWaliKelasSaatIni = $data_byID['id_walikelas'] ?? null;
+        if (!empty($guruSudahWali) && $idWaliKelasSaatIni) {
+            $guruSudahWali = array_diff($guruSudahWali, [$idWaliKelasSaatIni]);
         }
 
+        // Ambil guru aktif dengan jabatan "Wali Kelas" dan belum terpakai sebagai wali di kelas lain
+        $guruList = $guruModel
+            ->where('status_active', 1)
+            ->where('jabatan', 'Wali Kelas')
+            ->when(!empty($guruSudahWali), function ($query) use ($guruSudahWali) {
+                return $query->whereNotIn('user_id', $guruSudahWali);
+            })
+            ->orderBy('nama_lengkap', 'ASC')
+            ->findAll();
+
+        // Kirim data ke view
+        $data = [
+            'title'      => 'Edit Kelas | SMP PGRI',
+            'sub_judul'  => 'Edit Kelas',
+            'nav_link'   => 'Edit Kelas',
+            'data_kelas' => $data_byID,
+            'guruList'   => $guruList,
+        ];
+
+        return view('pages/operator/edit_kelas', $data);
+    }
+
+
+    public function aksi_update_kelas($id = null)
+    {
+        // Pastikan data kelas ada
+        $row = $this->ModelKelas->find($id);
+        if (!$row) {
+            return redirect()->to(site_url('operator/kelas'))
+                ->with('sweet_error', 'ID tidak valid.');
+        }
+
+        $req = $this->request;
+
         // Ambil input
-        $nama_kelas = trim((string) $this->request->getPost('nama_kelas'));
-        $jurusan    = trim((string) $this->request->getPost('jurusan'));
-        $tingkat    = trim((string) $this->request->getPost('tingkat'));
+        $nama_kelas   = trim((string) $req->getPost('nama_kelas'));
+        $jurusan      = trim((string) $req->getPost('jurusan'));
+        $tingkat      = trim((string) $req->getPost('tingkat'));
+        $id_walikelas = (int) $req->getPost('id_walikelas'); // dari dropdown guru
 
         // Validasi
         $rules = [
-            'nama_kelas' => 'required|min_length[1]|max_length[50]',
-            'tingkat'    => 'required|in_list[7,8,9]',
-            'jurusan'    => 'permit_empty|max_length[50]',
+            'nama_kelas'   => 'required|min_length[1]|max_length[50]',
+            'tingkat'      => 'required|in_list[7,8,9]',
+            'jurusan'      => 'permit_empty|max_length[50]',
+            'id_walikelas' => 'required|is_natural_no_zero',
         ];
+
         if (! $this->validate($rules)) {
             return redirect()->back()
                 ->withInput()
@@ -4256,10 +4379,9 @@ class OperatorController extends BaseController
                 ->with('sweet_error', 'Periksa kembali isian Anda.');
         }
 
-        // Unik: nama_kelas (opsional: plus tingkat). Hilangkan diri sendiri dari cek.
+        // === Cek duplikat nama kelas (hindari bentrok dengan kelas lain) ===
         $cek = $this->ModelKelas
             ->where('LOWER(nama_kelas)', strtolower($nama_kelas))
-            // ->where('tingkat', (int) $tingkat) // aktifkan jika uniknya per (nama_kelas + tingkat)
             ->where('id_kelas !=', $id)
             ->first();
 
@@ -4270,10 +4392,42 @@ class OperatorController extends BaseController
                 ->with('sweet_error', 'Nama kelas sudah ada.');
         }
 
+        // === Ambil user_id dari tabel guru berdasarkan id_guru ===
+        $guruModel = new \App\Models\ModelGuru();
+        $waliData  = $guruModel->where('id_guru', $id_walikelas)->first();
+
+        if (!$waliData) {
+            return redirect()->back()
+                ->withInput()
+                ->with('sweet_error', 'Data wali kelas tidak ditemukan.');
+        }
+
+        $user_id_wali = (int) ($waliData['user_id'] ?? 0);
+
+        if ($user_id_wali === 0) {
+            return redirect()->back()
+                ->withInput()
+                ->with('sweet_error', 'Guru yang dipilih belum terhubung dengan user.');
+        }
+
+        // === CEK: apakah guru ini sudah menjadi wali kelas di kelas lain ===
+        $cekWaliLain = $this->ModelKelas
+            ->where('id_walikelas', $user_id_wali)
+            ->where('id_kelas !=', $id)
+            ->first();
+
+        if ($cekWaliLain) {
+            return redirect()->back()
+                ->withInput()
+                ->with('sweet_error', 'Guru yang dipilih sudah menjadi wali kelas di kelas lain: ' . $cekWaliLain['nama_kelas']);
+        }
+
+        // === Siapkan data update ===
         $dataUpdate = [
-            'nama_kelas' => $nama_kelas,
-            'jurusan'    => ($jurusan === '') ? null : $jurusan,
-            'tingkat'    => (int) $tingkat,
+            'nama_kelas'   => $nama_kelas,
+            'jurusan'      => ($jurusan === '') ? null : $jurusan,
+            'tingkat'      => (int) $tingkat,
+            'id_walikelas' => $user_id_wali, // simpan user_id wali kelas
         ];
 
         try {
@@ -4287,6 +4441,9 @@ class OperatorController extends BaseController
         return redirect()->to(site_url('operator/kelas'))
             ->with('sweet_success', 'Kelas berhasil diperbarui.');
     }
+
+
+
     public function page_detail_kelas($id = null)
     {
         $data_byID = $this->ModelKelas->find($id);
@@ -4295,7 +4452,7 @@ class OperatorController extends BaseController
             return redirect()->to(base_url('operator/kelas'));
         }
         $data = [
-            'title'      => 'Detail Kelas | SDN Talun 2 Kota Serang',
+            'title'      => 'Detail Kelas | SMP PGRI',
             'sub_judul' => 'Detail Kelas',
             'nav_link' => 'Detail Kelas',
             'data_kelas' => $data_byID
@@ -4441,7 +4598,7 @@ class OperatorController extends BaseController
         }
 
         return view('pages/operator/laporan_data_siswa', [
-            'title'         => 'Laporan Data siswa | SDN Talun 2 Kota Serang',
+            'title'         => 'Laporan Data siswa | SMP PGRI',
             'sub_judul'     => 'Laporan Data Siswa/i',
             'nav_link'      => 'Laporan Data Siswa',
             'd_siswa'       => $rows,
@@ -4520,9 +4677,9 @@ class OperatorController extends BaseController
             ->findAll();
 
         $data = [
-            'title'         => 'Tambah Data Siswa | SDN Talun 2 Kota Serang',
-            'sub_judul'     => 'Tambah Data Siswa/i',
-            'nav_link'      => 'Tambah Data Siswa',
+            'title'         => 'Tambah Laporan | SMP PGRI',
+            'sub_judul'     => 'Tambah Laporan',
+            'nav_link'      => 'Tambah Laporan',
             'd_siswa'       => $d_siswa,
             'd_tahun'       => $d_tahun,
             'siswaTerpilih' => $siswaTerpilih,
@@ -4849,7 +5006,7 @@ class OperatorController extends BaseController
 
         // === View ===
         return view('pages/operator/laporan_data_guru', [
-            'title'         => 'Laporan Data Guru | SDN Talun 2 Kota Serang',
+            'title'         => 'Laporan Data Guru | SMP PGRI',
             'sub_judul'     => 'Laporan Data Guru',
             'nav_link'      => 'Laporan Data Guru',
             'd_guru'        => $rows,
@@ -4936,8 +5093,8 @@ class OperatorController extends BaseController
         $d_tahun = $taAktif ? [$taAktif] : [];
 
         $data = [
-            'title'         => 'Tambah Data Guru | SMP PGRI',
-            'sub_judul'     => 'Laporan Data Guru',
+            'title'         => 'Tambah Laporan | SMP PGRI',
+            'sub_judul'     => 'Laporan Data',
             'nav_link'      => 'Laporan Data Guru',
             'd_guru'        => $d_guru,
             'd_tahun'       => $d_tahun, // hanya 1 (aktif) atau fallback terbaru
@@ -5171,9 +5328,9 @@ class OperatorController extends BaseController
         $req      = $this->request;
         $q        = trim((string)($req->getGet('q') ?? ''));            // cari nama/NISN
         $idTA     = trim((string)($req->getGet('tahunajaran') ?? ''));  // id_tahun_ajaran
-        $kodeKat  = trim((string)($req->getGet('kategori') ?? ''));     // UTS/UAS
+        $kodeKat  = trim((string)($req->getGet('kategori') ?? ''));     // kode kategori (misal: UTS/UAS/dll)
         $idMapel  = trim((string)($req->getGet('mapel') ?? ''));        // id_mapel
-        $idKelas  = trim((string)($req->getGet('kelas') ?? ''));        // <-- NEW: id_kelas
+        $idKelas  = trim((string)($req->getGet('kelas') ?? ''));        // id_kelas
 
         $nilaiModel = new \App\Models\NilaiSiswaModel();  // tb_nilai_siswa
 
@@ -5227,7 +5384,7 @@ class OperatorController extends BaseController
             $builder->where('ns.tahun_ajaran_id', (int)$idTA);
         }
 
-        // Filter Kategori UTS/UAS
+        // Filter Kategori (PAKAI KODE APA PUN YG ADA DI tb_kategori_nilai)
         if ($kodeKat !== '') {
             $builder->where('k.kode', strtoupper($kodeKat));
         }
@@ -5237,7 +5394,7 @@ class OperatorController extends BaseController
             $builder->where('ns.mapel_id', (int)$idMapel);
         }
 
-        // NEW: Filter Kelas
+        // Filter Kelas
         if ($idKelas !== '' && ctype_digit($idKelas)) {
             $builder->where('s.kelas_id', (int)$idKelas);
         }
@@ -5265,12 +5422,13 @@ class OperatorController extends BaseController
 
         $listTA = $db->table('tb_tahun_ajaran')
             ->select('id_tahun_ajaran, tahun, semester, is_active')
-            ->orderBy('tahun', 'DESC')->orderBy('semester', 'ASC')
+            ->orderBy('tahun', 'DESC')
+            ->orderBy('semester', 'ASC')
             ->get()->getResultArray();
 
+        // ✅ AMBIL SEMUA KATEGORI DI tb_kategori_nilai
         $listKat = $db->table('tb_kategori_nilai')
             ->select('id_kategori, kode, nama')
-            ->where('UPPER(kode) IN ("UTS","UAS")', null, false)
             ->orderBy('kode', 'ASC')
             ->get()->getResultArray();
 
@@ -5279,7 +5437,7 @@ class OperatorController extends BaseController
             ->orderBy('nama', 'ASC')
             ->get()->getResultArray();
 
-        // NEW: daftar kelas
+        // Daftar kelas
         $listKelas = $db->table('tb_kelas')
             ->select('id_kelas, nama_kelas, tingkat')
             ->orderBy('tingkat', 'ASC')
@@ -5287,7 +5445,7 @@ class OperatorController extends BaseController
             ->get()->getResultArray();
 
         return view('pages/operator/laporan_nilai_siswa', [
-            'title'       => 'Laporan Nilai Siswa | SDN Talun 2 Kota Serang',
+            'title'       => 'Laporan Nilai Siswa | SMP PGRI',
             'sub_judul'   => 'Laporan Nilai Siswa',
             'nav_link'    => 'Laporan Nilai',
             'd_nilai'     => $rows,
@@ -5295,7 +5453,7 @@ class OperatorController extends BaseController
             'tahunajaran' => $idTA,
             'kategori'    => $kodeKat,
             'mapel'       => $idMapel,
-            'kelas'       => $idKelas,     // NEW: kirim ke view
+            'kelas'       => $idKelas,
             'totalNilai'  => $totalNilai,
             'totalSiswa'  => $totalSiswa,
 
@@ -5303,10 +5461,9 @@ class OperatorController extends BaseController
             'listTA'      => $listTA,
             'listKat'     => $listKat,
             'listMapel'   => $listMapel,
-            'listKelas'   => $listKelas,   // NEW: dropdown kelas
+            'listKelas'   => $listKelas,
         ]);
     }
-
 
 
     public function page_tambah_nilai_siswa()
@@ -5458,7 +5615,7 @@ class OperatorController extends BaseController
             : ['siswa_id', 'tahun_ajaran_id', 'mapel_id', 'kategori_id', 'skor', 'tanggal', 'keterangan'];
 
         return view('pages/operator/tambah_laporan_nilai', [
-            'title'         => 'Tambah/Laporan Nilai Siswa | SDN Talun 2 Kota Serang',
+            'title'         => 'Tambah/Laporan Nilai Siswa | SMP PGRI',
             'sub_judul'     => 'Data Nilai Siswa',
             'nav_link'      => 'Nilai Siswa',
 
@@ -5717,7 +5874,7 @@ class OperatorController extends BaseController
         ]);
 
         return view('pages/operator/edit_laporan_nilai', [
-            'title'         => 'Edit Nilai Siswa | SDN Talun 2 Kota Serang',
+            'title'         => 'Edit Nilai Siswa | SMP PGRI',
             'sub_judul'     => 'Edit Nilai',
             'nav_link'      => 'Nilai Siswa',
 
@@ -6088,7 +6245,7 @@ class OperatorController extends BaseController
             : ['kode', 'nama', 'bobot', 'is_wajib'];
 
         return view('pages/operator/data-kategori', [
-            'title'         => 'Kategori Penilaian | SDN Talun 2 Kota Serang',
+            'title'         => 'Kategori Penilaian | SMP PGRI',
             'sub_judul'     => 'Kategori Penilaian',
             'nav_link'      => 'Kategori Nilai',
 

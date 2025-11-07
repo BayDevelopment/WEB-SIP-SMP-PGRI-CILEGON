@@ -81,7 +81,7 @@
     <div class="card card-elevated mb-3">
         <div class="card-header-modern">
             <div class="title-wrap">
-                <i class="fa-solid fa-user-tie me-2"></i> Form Data Laporan Guru
+                <i class="fa-solid fa-user-tie me-2"></i> Form Data Laporan
             </div>
         </div>
 
@@ -165,7 +165,7 @@
                     ?>
 
                     <div class="col-md-6">
-                        <label for="tahun_ngajar" class="form-label">Tahun Ajaran</label>
+                        <label for="tahun_ngajar" class="form-label">Tahun Ngajar</label>
                         <select
                             name="tahun_ngajar"
                             id="tahun_ngajar"

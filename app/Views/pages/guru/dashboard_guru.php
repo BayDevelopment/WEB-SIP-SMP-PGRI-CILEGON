@@ -587,19 +587,19 @@
             // ------- 1) Data PHP -> JS ----------
             const mapelLabels = <?= json_encode(array_values($mapelLabels ?? []), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
             const mapelCounts = <?= json_encode(array_map('intval', $mapelCounts ?? []), JSON_UNESCAPED_UNICODE) ?>;
+            const byClass = <?= json_encode($byClass ?? [], JSON_NUMERIC_CHECK) ?>;
 
-            const kelasLabels = ['Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6'];
-            const kelasCounts = [
-                <?= (int)($byClass[1] ?? 0) ?>,
-                <?= (int)($byClass[2] ?? 0) ?>,
-                <?= (int)($byClass[3] ?? 0) ?>,
-                <?= (int)($byClass[4] ?? 0) ?>,
-                <?= (int)($byClass[5] ?? 0) ?>,
-                <?= (int)($byClass[6] ?? 0) ?>,
-            ];
+            // Ambil key dari $byClass (misal: 1..6), sort, lalu jadi label & data
+            const kelasKeys = Object.keys(byClass || {})
+                .map(k => Number(k))
+                .filter(k => !Number.isNaN(k))
+                .sort((a, b) => a - b);
+
+            const kelasLabels = kelasKeys.map(n => 'Kelas ' + n);
+            const kelasCounts = kelasKeys.map(n => Number(byClass?.[n] ?? 0));
 
             // ------- 2) Global style ----------
-            Chart.defaults.font.family = `'Inter',system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial,'Noto Sans'`;
+            Chart.defaults.font.family = 'Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, Noto Sans, sans-serif';
             Chart.defaults.color = '#6b7280';
             Chart.defaults.plugins.legend.display = false;
             Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(15,23,42,.92)';
@@ -611,19 +611,23 @@
             // ------- 3) Util: destroy-if-exists + builder ----------
             const upsertBar = (canvas, labels, values, dsLabel) => {
                 if (!canvas) return null;
+
                 // Hapus chart lama jika ada (hindari tumpuk & memory leak)
                 const prev = Chart.getChart(canvas);
                 if (prev) prev.destroy();
 
                 const ctx = canvas.getContext('2d');
+                const safeLabels = (Array.isArray(labels) && labels.length) ? labels : ['(kosong)'];
+                const safeValues = (Array.isArray(labels) && labels.length) ? values : [0];
+
                 return new Chart(ctx, {
                     type: 'bar',
                     data: {
-                        labels: (labels && labels.length) ? labels : ['(kosong)'],
+                        labels: safeLabels,
                         datasets: [{
                             label: dsLabel,
-                            data: (labels && labels.length) ? values : [0],
-                            backgroundColor: ((labels && labels.length) ? labels : ['(kosong)']).map((_, i) => ACCENTS[i % ACCENTS.length]),
+                            data: safeValues,
+                            backgroundColor: safeLabels.map((_, i) => ACCENTS[i % ACCENTS.length]),
                             borderWidth: 0,
                             borderRadius: 12,
                             maxBarThickness: 44
@@ -647,6 +651,21 @@
                             x: {
                                 grid: {
                                     display: false
+                                },
+                                ticks: {
+                                    autoSkip: false,
+                                    maxRotation: 60,
+                                    minRotation: 0,
+                                    font: {
+                                        size: 10
+                                    }
+                                }
+                            }
+                        },
+                        plugins: {
+                            tooltip: {
+                                callbacks: {
+                                    label: (ctx) => ` ${ctx.parsed.y ?? ctx.parsed}`
                                 }
                             }
                         }
@@ -669,7 +688,7 @@
                 'Jumlah Siswa'
             );
 
-            // ------- 5) Responsif dengan window.resize (debounce), BUKAN ResizeObserver ----------
+            // ------- 5) Responsif dengan window.resize (debounce sederhana) ----------
             let rAF = 0;
             const onResize = () => {
                 if (rAF) return;
@@ -684,8 +703,6 @@
                 });
             };
             window.addEventListener('resize', onResize);
-
-            // Optional: re-render kalau ada tab/accordion yang baru dibuka
             document.addEventListener('shown.bs.tab', onResize);
             document.addEventListener('shown.bs.collapse', onResize);
 

@@ -118,33 +118,32 @@
 
                         <tbody id="tableKelas">
                             <?php $no = 1; ?>
-                            <?php foreach ($d_kelas as $row): ?>
+                            <?php foreach ($d_kelas as $no => $row): ?>
                                 <?php
-                                $id_kelas = (int)($row['id_kelas']);
+                                $id_kelas   = (int)($row['id_kelas']);
                                 $nama_kelas = (string)($row['nama_kelas'] ?? '');
                                 $tingkat    = (string)($row['tingkat'] ?? '');
                                 $jurusan    = (string)($row['jurusan'] ?? '');
+                                $wali_nama  = (string)($row['wali_nama'] ?? '');
+                                $wali_jbt   = (string)($row['wali_jabatan'] ?? '');
                                 ?>
-                                <tr
-                                    data-nama="<?= esc(mb_strtolower($nama_kelas, 'UTF-8')) ?>">
-                                    <td class="text-muted"><?= $no++ ?>.</td>
+                                <tr data-nama="<?= esc(mb_strtolower($nama_kelas, 'UTF-8')) ?>">
+                                    <td class="text-muted"><?= $no + 1 ?>.</td>
                                     <td class="fw-semibold"><?= esc($nama_kelas) ?></td>
                                     <td><?= esc($tingkat) ?></td>
-                                    <?php if (!empty($jurusan)): ?>
-                                        <td><?= esc($jurusan) ?></td>
-                                    <?php else: ?>
-                                        <td class="text-danger">Tidak Ada</td>
-                                    <?php endif; ?>
-                                    <?php if (!empty($row['wali_nama'])): ?>
-                                        <td>
-                                            <?= esc($row['wali_nama']) ?>
-                                            <?php if (!empty($row['wali_jabatan'])): ?>
-                                                <div class="text-muted small"><?= esc($row['wali_jabatan']) ?></div>
+
+                                    <td><?= $jurusan ? esc($jurusan) : '<span class="text-danger">Tidak Ada</span>' ?></td>
+
+                                    <td>
+                                        <?php if ($wali_nama): ?>
+                                            <?= esc($wali_nama) ?>
+                                            <?php if ($wali_jbt): ?>
+                                                <div class="text-muted small"><?= esc($wali_jbt) ?></div>
                                             <?php endif; ?>
-                                        </td>
-                                    <?php else: ?>
-                                        <td class="text-danger">Tidak Ada</td>
-                                    <?php endif; ?>
+                                        <?php else: ?>
+                                            <span class="text-danger">Tidak Ada</span>
+                                        <?php endif; ?>
+                                    </td>
 
                                     <td class="text-end">
                                         <div class="btn-group btn-group-sm" role="group">
@@ -166,6 +165,7 @@
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
+
                         </tbody>
                     </table>
 
