@@ -216,7 +216,7 @@
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
                         <div class="eyebrow">Peserta Didik</div>
-                        <div class="title">Siswa Aktif (1–6)</div>
+                        <div class="title">Siswa Aktif</div>
                         <div class="number"><?= esc(number_format($siswaTotal ?? 0, 0, ',', '.')) ?></div>
                         <div class="text-muted">Semua tingkat kelas</div>
                     </div>

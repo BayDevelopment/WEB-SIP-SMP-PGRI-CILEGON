@@ -520,40 +520,57 @@
                 );
 
                 initDT('#tableDataNilai', {
-                        columnDefs: [{
+
+                        columnDefs: [
+
+                            {
                                 targets: '_all',
                                 className: 'dt-nowrap'
                             },
+
                             {
                                 targets: 0,
                                 orderable: false,
                                 searchable: false
                             },
+
                             {
                                 targets: 9,
                                 type: 'string'
                             },
+
                             {
                                 targets: 2,
                                 responsivePriority: 1
                             },
+
                             {
                                 targets: 1,
                                 responsivePriority: 2
                             }
+
                         ],
+
                         order: [
+
                             [2, 'asc'],
+
                             [6, 'asc'],
+
                             [7, 'asc'],
+
                             [9, 'asc']
+
                         ],
-                        titleExport: 'Laporan_Nilai_Siswa',
-                        filenameExport: 'Laporan_Nilai_Siswa'
+
+                        titleExport: titleExportNilai, // header 3 baris
+
+                        filenameExport: filenameExportNilai // nama file export
+
                     },
-                    Array.from({
-                        length: 11
-                    }, (_, i) => i)
+
+                    exportColsNilai // semua kolom kecuali "Aksi"
+
                 );
 
                 initDT('#tableDataGuruSiswa', {
